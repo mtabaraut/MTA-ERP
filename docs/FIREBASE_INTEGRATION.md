@@ -1,0 +1,105 @@
+# Firebase Integration Readiness Guide — MTA-ERP Teacher Portal
+
+> **Status:** Firebase is **not connected** yet. The application runs completely offline using synthetic mock services and `localStorage` without any Firebase credentials or SDK initialization.
+
+---
+
+## 1. Central Firebase Configuration
+
+All four portals (`teacher-portal`, `student-portal`, `admin-portal`, `clerk-portal`) share one central Firebase configuration root:
+
+- [`src/config/firebase/config.js`](../src/config/firebase/config.js) — validates `VITE_FIREBASE_*` environment variables and exports canonical `FIRESTORE_COLLECTIONS`.
+- [`src/config/firebase/index.js`](../src/config/firebase/index.js) — exposes `getFirebaseStatus()` without calling `initializeApp` until credentials and the `firebase` SDK are installed.
+
+### Required Environment Variables (`.env.local`)
+
+```env
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
+VITE_FIREBASE_VAPID_KEY=
+```
+
+Never place Firebase Admin SDK service-account keys or server secrets in `VITE_*` variables.
+
+---
+
+## 2. Mock Services to Replace
+
+| Mock Service | Responsibility | Target Firebase Service |
+| --- | --- | --- |
+| `src/shared/services/authService.js` | Demo sign-in, session persistence | Firebase Authentication + Custom Claims (`role`) |
+| `src/shared/services/fileService.js` | File validation, object-URL previews | Firebase Storage (`uploadBytesResumable`, signed/auth URLs) |
+| `src/teacher-portal/services/store.js` | Local snapshot (`mta.teacher.workspace.v1`) | Firestore listeners (`onSnapshot`) + batched writes |
+| `src/teacher-portal/services/teacherService.js` | Contact updates, preferences | Firestore `teachers/{teacherId}` & `users/{uid}` |
+| `src/teacher-portal/services/attendanceService.js` | Student registers & corrections | Firestore `attendance` & `attendanceCorrectionRequests` |
+| `src/teacher-portal/services/homeworkService.js` | Homework CRUD & tracking | Firestore `homework`, `homeworkSubmissions` + Storage |
+| `src/teacher-portal/services/syllabusService.js` | Topic status & progress history | Firestore `syllabusTopics`, `syllabusChapters`, `syllabusProgress` |
+| `src/teacher-portal/services/examinationService.js` | Assigned exam schedules | Firestore `examinations`, `assessmentComponents`, `gradingSchemes` |
+| `src/teacher-portal/services/marksService.js` | Drafts, submissions, corrections | Firestore `studentMarks`, `marksSubmissions`, `marksCorrectionRequests` |
+| `src/teacher-portal/services/performanceService.js` | Aggregated analytics & remarks | Firestore queries + `teacherRemarks` |
+| `src/teacher-portal/services/calendarService.js` | Events & personal reminders | Firestore `academicEvents` + derived queries |
+| `src/teacher-portal/services/noticeService.js` | Notices, acknowledgements, inbox | Firestore `notices`, `noticeAcknowledgements`, `notifications` + FCM |
+| `src/teacher-portal/services/taskService.js` | Management tasks & submissions | Firestore `tasks`, `taskSubmissions`, `taskReviews` |
+| `src/teacher-portal/services/staffAttendanceService.js` | Personal check-in/out & corrections | Cloud Functions (`serverTimestamp`) + `staffAttendance` |
+| `src/teacher-portal/services/leaveService.js` | Leave balance & applications | Firestore `leaveTypes`, `leaveBalances`, `leaveApplications`, `leaveApprovals` |
+| `src/teacher-portal/services/communicationService.js` | Authorised parent messaging | Firestore `guardianRelationships`, `conversations`, `messages` |
+| `src/teacher-portal/services/meetingService.js` | PTM scheduling & notes | Firestore `parentTeacherMeetings` |
+| `src/teacher-portal/services/payrollService.js` | Read-only salary & payslips | Restricted `payrollRecords` & `payslips` + signed PDF Storage |
+| `src/teacher-portal/services/reportService.js` | Cross-module reports & exports | Firestore queries / Cloud Functions for confidential reports |
+
+---
+
+## 3. Proposed Firestore Collections & Key Relationships
+
+All collections are defined in `FIRESTORE_COLLECTIONS` (`src/config/firebase/config.js`):
+
+- **Identity & Academics:** `users`, `teachers`, `students`, `classes`, `sections`, `subjects`, `academicSessions`, `teacherAssignments`, `timetables`
+- **Classroom:** `attendance`, `attendanceCorrectionRequests`, `homework`, `homeworkSubmissions`
+- **Curriculum & Assessment:** `syllabi`, `syllabusChapters`, `syllabusTopics`, `syllabusProgress`, `examinations`, `assessmentComponents`, `gradingSchemes`, `studentMarks`, `marksSubmissions`, `marksCorrectionRequests`, `teacherRemarks`
+- **Responsibilities & HR (Teacher-scoped):** `tasks`, `taskSubmissions`, `taskReviews`, `staffAttendance`, `staffAttendanceCorrectionRequests`, `leaveTypes`, `leaveBalances`, `leaveApplications`, `leaveApprovals`
+- **Communication:** `academicEvents`, `notices`, `noticeAcknowledgements`, `notifications`, `guardianRelationships`, `conversations`, `messages`, `parentTeacherMeetings`
+- **Payroll & Reviews (Strictly Read-Only for Teachers):** `payrollRecords`, `payslips`, `teacherReviews`, `professionalRecords`
+
+Standard relational keys across records: `id`, `academicSessionId`, `teacherId`, `classId`, `sectionId`, `subjectId`, `studentId`, `createdBy`, `createdAt`, `updatedAt`, `status`, `submittedAt`, `reviewedBy`, `reviewedAt`.
+
+---
+
+## 4. Authentication, RBAC & Security Rules Requirements
+
+1. **Firebase Authentication & Custom Claims:**
+   - Assign custom claims (`role`: `"teacher" | "student" | "admin" | "clerk"`, `teacherId`, `schoolId`) via Admin SDK / Cloud Functions.
+   - Map employee ID sign-in through a trusted server endpoint rather than client-side lookups.
+2. **Firestore Security Rules (Mandatory Server-Side Enforcement):**
+   - Teachers can **read** only records linked to their `teacherId` or assigned `classId`s (`teacherAssignments`).
+   - Teachers **cannot write** to `examinations`, `gradingSchemes`, `payrollRecords`, `payslips`, `teacherReviews`, `leaveApprovals`, `taskReviews`, `notices`, or school-wide `academicEvents`.
+   - Teachers **cannot self-approve** `attendanceCorrectionRequests`, `staffAttendanceCorrectionRequests`, `marksSubmissions`, `tasks`, or `leaveApplications`.
+   - `conversations` and `messages` must verify a matching document in `guardianRelationships` for an assigned `classId`.
+3. **Firebase Storage Rules:**
+   - Restrict attachments by authenticated `uid`, `contentType`, and `size <= 5MB`.
+   - Store payslip PDFs in admin-writable, teacher-read-only paths (`/payslips/{teacherId}/{payslipId}.pdf`).
+
+---
+
+## 5. Operations Requiring Trusted Backend (Cloud Functions / Server)
+
+Do **not** rely solely on client-side code for:
+
+1. **Official Staff Attendance Timestamps:** Server-side `FieldValue.serverTimestamp()` or biometric device webhook ingestion.
+2. **Payroll Processing & Payslip Generation:** Server-side salary calculations, tax deductions, and signed payslip persistence.
+3. **Approvals:** Leave approvals, task approvals, marks approvals, and attendance correction approvals.
+4. **Official Notifications & Push Delivery:** Firebase Cloud Messaging (FCM) dispatch and external WhatsApp/SMS/Email gateways.
+5. **Confidential Reports & Audit Logs:** Immutable server-written `auditLogs` for marks changes, attendance edits, payroll views, and exports.
+
+---
+
+## 6. Data Migration Strategy
+
+1. Provision Firebase project, enable Auth, Firestore, Storage, and FCM.
+2. Seed `academicSessions`, `subjects`, `classes`, `sections`, `teachers`, `students`, `teacherAssignments`, `leaveTypes`, and `gradingSchemes` via an admin import script.
+3. Implement `firebase/` adapter modules implementing the exact async signatures of the existing `src/teacher-portal/services/*.js` files.
+4. Preserve historical records by keying documents by `academicSessionId` instead of overwriting prior sessions.
+5. Test all allow/deny paths using the **Firebase Emulator Suite** before enabling production school data.

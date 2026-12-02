@@ -1,0 +1,77 @@
+
+export const REQUIRED_FIREBASE_KEYS = Object.freeze([
+  "apiKey",
+  "authDomain",
+  "projectId",
+  "storageBucket",
+  "messagingSenderId",
+  "appId",
+]);
+
+function readEnv(key) {
+  return typeof import.meta !== "undefined" && import.meta.env
+    ? import.meta.env[key] || ""
+    : "";
+}
+
+export const firebaseConfig = Object.freeze({
+  apiKey: readEnv("VITE_FIREBASE_API_KEY"),
+  authDomain: readEnv("VITE_FIREBASE_AUTH_DOMAIN"),
+  projectId: readEnv("VITE_FIREBASE_PROJECT_ID"),
+  storageBucket: readEnv("VITE_FIREBASE_STORAGE_BUCKET"),
+  messagingSenderId: readEnv("VITE_FIREBASE_MESSAGING_SENDER_ID"),
+  appId: readEnv("VITE_FIREBASE_APP_ID"),
+  vapidKey: readEnv("VITE_FIREBASE_VAPID_KEY"),
+});
+
+export function isFirebaseConfigured() {
+  return REQUIRED_FIREBASE_KEYS.every((key) => Boolean(firebaseConfig[key]));
+}
+
+export const FIRESTORE_COLLECTIONS = Object.freeze({
+  USERS: "users",
+  TEACHERS: "teachers",
+  STUDENTS: "students",
+  CLASSES: "classes",
+  SECTIONS: "sections",
+  SUBJECTS: "subjects",
+  ACADEMIC_SESSIONS: "academicSessions",
+  TEACHER_ASSIGNMENTS: "teacherAssignments",
+  ATTENDANCE: "attendance",
+  ATTENDANCE_CORRECTION_REQUESTS: "attendanceCorrectionRequests",
+  TIMETABLES: "timetables",
+  HOMEWORK: "homework",
+  HOMEWORK_SUBMISSIONS: "homeworkSubmissions",
+  SYLLABI: "syllabi",
+  SYLLABUS_CHAPTERS: "syllabusChapters",
+  SYLLABUS_TOPICS: "syllabusTopics",
+  SYLLABUS_PROGRESS: "syllabusProgress",
+  EXAMINATIONS: "examinations",
+  ASSESSMENT_COMPONENTS: "assessmentComponents",
+  GRADING_SCHEMES: "gradingSchemes",
+  STUDENT_MARKS: "studentMarks",
+  MARKS_SUBMISSIONS: "marksSubmissions",
+  MARKS_CORRECTION_REQUESTS: "marksCorrectionRequests",
+  ACADEMIC_EVENTS: "academicEvents",
+  NOTICES: "notices",
+  NOTICE_ACKNOWLEDGEMENTS: "noticeAcknowledgements",
+  NOTIFICATIONS: "notifications",
+  TEACHER_REMARKS: "teacherRemarks",
+  TASKS: "tasks",
+  TASK_SUBMISSIONS: "taskSubmissions",
+  TASK_REVIEWS: "taskReviews",
+  STAFF_ATTENDANCE: "staffAttendance",
+  STAFF_ATTENDANCE_CORRECTION_REQUESTS: "staffAttendanceCorrectionRequests",
+  LEAVE_TYPES: "leaveTypes",
+  LEAVE_BALANCES: "leaveBalances",
+  LEAVE_APPLICATIONS: "leaveApplications",
+  LEAVE_APPROVALS: "leaveApprovals",
+  GUARDIAN_RELATIONSHIPS: "guardianRelationships",
+  CONVERSATIONS: "conversations",
+  MESSAGES: "messages",
+  PARENT_TEACHER_MEETINGS: "parentTeacherMeetings",
+  PAYROLL_RECORDS: "payrollRecords",
+  PAYSLIPS: "payslips",
+  TEACHER_REVIEWS: "teacherReviews",
+  PROFESSIONAL_RECORDS: "professionalRecords",
+});

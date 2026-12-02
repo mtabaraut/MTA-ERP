@@ -1,0 +1,43 @@
+@import "tailwindcss";
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")
+    format("woff2");
+}
+:root {
+  --primary: #2563eb;
+  --link: #245abc;
+  --sidebar: #14243d;
+  --page: #f8fafc;
+  --card: #fff;
+  --text: #0f172a;
+  --muted: #596b80;
+  --border: #e2e8f0;
+  --hover: #f3f6fb;
+  --soft: #edf3fe;
+  --success: #16a34a;
+  --warning: #d97706;
+  --error: #dc2626;
+  --shadow: 0 2px 7px #14243d05;
+  --nav: 238px;
+  font-family: "Inter Variable", Inter, system-ui, sans-serif;
+  color: var(--text);
+  background: var(--page);
+  font-size: 16px;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --page: #101926;
+  --card: #192536;
+  --text: #edf3fa;
+  --muted: #adbacb;
+  --border: #344155;
+  --hover: #233247;
+  --soft: #233957;
+  --link: #9abfff;
+  --shadow: none;
+  color-scheme: dark;
+}

@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "jsx": "react-jsx",
+    "paths": {
+      "@/teacher-portal/*": ["src/teacher-portal/*"],
+      "@/student-portal/*": ["src/student-portal/*"],
+      "@/admin-portal/*": ["src/admin-portal/*"],
+      "@/clerk-portal/*": ["src/clerk-portal/*"],
+      "@/shared/*": ["src/shared/*"],
+      "@/config/*": ["src/config/*"],
+      "@/assets/*": ["src/assets/*"],
+      "@/*": ["src/*"]
+    }
+  },
+  "include": ["src"]
+}
