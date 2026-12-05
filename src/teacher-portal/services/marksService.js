@@ -1,45 +1,152 @@
 import { change, logActivity } from "./store.js";
-import { roster } from "../utils/records.js";
 import {
-  evaluateStudentExamMark,
+  effectiveComponentsForSubject,
+  evaluateStudentMark,
+  getResponsibilityRoster,
+  isResponsibilityEditableByTeacher,
   isScorePresent,
   resolveGradingScheme,
   validateComponentScore,
-} from "../utils/gradingUtils.js";
+} from "../../shared/utils/examinationUtils.js";
 
-const WRITABLE_SUBMISSION_STATES = ["Draft", "Correction Requested"];
+function resolveTargetResponsibility(db, idOrExamId) {
+  const teacherId = db.teacherId || db.teachers?.[0]?.id;
+  const resp =
+    (db.examinationResponsibilities || []).find(
+      (r) => r.id === idOrExamId && r.responsibleTeacherId === teacherId,
+    ) ||
+    (db.examinationResponsibilities || []).find(
+      (r) => r.examId === idOrExamId && r.responsibleTeacherId === teacherId,
+    );
+  if (!resp) {
+    throw Error("This examination responsibility is unavailable or unauthorized.");
+  }
+  const exam = (db.examinations || []).find((e) => e.id === resp.examId);
+  if (!exam || exam.status === "Draft" || exam.status === "Archived") {
+    throw Error("This examination is not open for marks entry.");
+  }
+  const examSubject = (db.examinationSubjects || []).find(
+    (es) =>
+      es.id === resp.examSubjectId ||
+      (es.examId === resp.examId &&
+        es.classId === resp.classId &&
+        es.subjectId === resp.subjectId),
+  );
+  return { resp, exam, examSubject, teacherId };
+}
+
+function syncSubmissionMirror(db, resp, exam, now) {
+  db.marksSubmissions ??= [];
+  const legacyStatus =
+    resp.status === "Returned for Correction"
+      ? "Correction Requested"
+      : resp.status === "Not Started" || resp.status === "In Progress"
+        ? "Draft"
+        : resp.status;
+
+  let submission =
+    db.marksSubmissions.find((s) => s.responsibilityId === resp.id) ||
+    db.marksSubmissions.find(
+      (s) =>
+        s.examId === resp.examId &&
+        s.classId === resp.classId &&
+        s.subjectId === resp.subjectId,
+    );
+
+  if (submission) {
+    Object.assign(submission, {
+      responsibilityId: resp.id,
+      teacherId: resp.responsibleTeacherId,
+      status: legacyStatus,
+      submittedAt: resp.submittedAt,
+      feedback: resp.reviewRemarks || submission.feedback || "",
+      updatedAt: now,
+    });
+  } else {
+    const single =
+      (db.examinationSubjects || []).filter((es) => es.examId === resp.examId)
+        .length <= 1;
+    db.marksSubmissions.push({
+      id: single ? `sub-${resp.examId}` : `sub-${resp.id}`,
+      responsibilityId: resp.id,
+      examId: resp.examId,
+      academicSessionId: resp.academicSessionId,
+      sessionId: resp.sessionId,
+      classId: resp.classId,
+      subjectId: resp.subjectId,
+      teacherId: resp.responsibleTeacherId,
+      status: legacyStatus,
+      submittedAt: resp.submittedAt,
+      reviewedBy: "",
+      feedback: resp.reviewRemarks || "",
+      updatedAt: now,
+      examName: exam.name,
+    });
+  }
+}
 
 export const marksService = {
-  saveDraft(examId, entriesByStudent) {
-    return change((db) => {
-      const exam = (db.examinations || []).find((e) => e.id === examId);
-      if (!exam) throw Error("This examination is unavailable.");
-      const submission = (db.marksSubmissions || []).find(
-        (s) => s.examId === examId,
+  saveDraft(idOrExamId, entriesByStudent) {
+    return change((db, actor) => {
+      const { resp, exam, examSubject, teacherId } = resolveTargetResponsibility(
+        db,
+        idOrExamId,
       );
-      if (submission && !WRITABLE_SUBMISSION_STATES.includes(submission.status)) {
+      if (exam.status === "Locked") {
+        throw Error("This examination is locked and cannot be edited.");
+      }
+      if (!isResponsibilityEditableByTeacher(resp.status)) {
         throw Error(
-          "Submitted or approved marks cannot be edited directly.",
+          `Marks are ${resp.status} and cannot be edited unless returned for correction.`,
         );
       }
 
-      const components = (db.assessmentComponents || []).filter(
-        (c) => c.examId === examId,
-      );
-      const students = roster(db, exam.classId);
+      const components = effectiveComponentsForSubject(db, exam, examSubject);
+      const scheme = resolveGradingScheme(db, exam.gradingSchemeId);
+      const students = getResponsibilityRoster(db, exam, resp);
       const allowedIds = new Set(students.map((s) => s.id));
       const now = new Date().toISOString();
+      const actorUserId = actor?.userId || teacherId;
+
+      const prevByStu = new Map(
+        (db.studentMarks || [])
+          .filter(
+            (m) =>
+              (m.responsibilityId === resp.id ||
+                (m.examId === exam.id &&
+                  m.classId === resp.classId &&
+                  m.subjectId === resp.subjectId)) &&
+              allowedIds.has(m.studentId),
+          )
+          .map((m) => [m.studentId, m]),
+      );
 
       const updated = (db.studentMarks || []).filter(
-        (m) => m.examId !== examId || !allowedIds.has(m.studentId),
+        (m) =>
+          !(
+            (m.responsibilityId === resp.id ||
+              (m.examId === exam.id &&
+                m.classId === resp.classId &&
+                m.subjectId === resp.subjectId)) &&
+            allowedIds.has(m.studentId)
+          ),
       );
+
+      let enteredCount = 0;
 
       for (const student of students) {
         const input = entriesByStudent[student.id];
-        if (!input || !allowedIds.has(student.id)) continue;
+        const existing = prevByStu.get(student.id);
+        if (!input || !allowedIds.has(student.id)) {
+          if (existing) {
+            updated.push(existing);
+            enteredCount += 1;
+          }
+          continue;
+        }
 
         const examStatus =
-          input.examStatus === "Absent"
+          input.absent || input.examStatus === "Absent"
             ? "Absent"
             : input.examStatus === "Exempt" && exam.allowExempt
               ? "Exempt"
@@ -49,10 +156,12 @@ export const marksService = {
         if (examStatus === "Present") {
           for (const comp of components) {
             const raw = input.scores?.[comp.id];
-            const check = validateComponentScore(raw, comp.maxMarks);
+            const check = validateComponentScore(raw, comp.maxMarks, {
+              allowDecimals: Boolean(exam.allowDecimals),
+            });
             if (!check.valid) {
               throw Error(
-                `${student.name}: ${comp.name} marks must be between 0 and ${comp.maxMarks}.`,
+                `${student.name}: ${comp.name} — ${check.error}`,
               );
             }
             if (!check.missing) {
@@ -67,76 +176,96 @@ export const marksService = {
           Boolean(input.remarks?.trim());
 
         if (hasAnyInput) {
-          updated.push({
-            id: `${examId}_${student.id}`,
-            examId,
+          const rec = {
+            id: existing?.id || `${resp.id}__${student.id}`,
+            examId: exam.id,
+            responsibilityId: resp.id,
             studentId: student.id,
-            classId: exam.classId,
-            subjectId: exam.subjectId,
+            classId: resp.classId,
+            sectionId: resp.sectionId,
+            subjectId: resp.subjectId,
             academicSessionId: exam.academicSessionId || db.sessionId,
             sessionId: exam.sessionId || db.sessionId,
-            teacherId: db.teachers[0].id,
+            teacherId,
             examStatus,
+            absent: examStatus === "Absent",
             scores: cleanScores,
+            maxMarks: examSubject?.maxMarks ?? exam.maxMarks,
+            totalMarks: null,
             remarks: (input.remarks || "").trim(),
+            enteredByUserId: existing?.enteredByUserId || actorUserId,
+            enteredByRole: existing?.enteredByRole || "teacher",
+            lastModifiedByUserId: actorUserId,
+            lastModifiedByRole: actor?.actingTeacherId ? "admin" : "teacher",
             updatedAt: now,
+          };
+          const ev = evaluateStudentMark({
+            exam,
+            examSubject,
+            components,
+            markRecord: rec,
+            scheme,
           });
+          rec.totalMarks = ev.total;
+          if (ev.complete || examStatus !== "Present" || Object.keys(cleanScores).length > 0) {
+            enteredCount += 1;
+          }
+          updated.push(rec);
         }
       }
 
       db.studentMarks = updated;
-      if (submission) {
-        submission.updatedAt = now;
-      } else {
-        db.marksSubmissions = [
-          ...(db.marksSubmissions || []),
-          {
-            id: "sub-" + examId,
-            examId,
-            academicSessionId: db.sessionId,
-            sessionId: db.sessionId,
-            classId: exam.classId,
-            subjectId: exam.subjectId,
-            teacherId: db.teachers[0].id,
-            status: "Draft",
-            submittedAt: null,
-            reviewedBy: "",
-            feedback: "",
-            updatedAt: now,
-          },
-        ];
+      if (resp.status !== "Returned for Correction") {
+        resp.status = enteredCount > 0 ? "In Progress" : "Not Started";
       }
-
+      resp.lastUpdatedAt = now;
+      syncSubmissionMirror(db, resp, exam, now);
       logActivity(db, `Marks draft saved for ${exam.name}`);
     });
   },
 
-  submit(examId, entriesByStudent) {
-    return change((db) => {
-      const exam = (db.examinations || []).find((e) => e.id === examId);
-      if (!exam) throw Error("This examination is unavailable.");
-      const submission = (db.marksSubmissions || []).find(
-        (s) => s.examId === examId,
+  submit(idOrExamId, entriesByStudent) {
+    return change((db, actor) => {
+      const { resp, exam, examSubject, teacherId } = resolveTargetResponsibility(
+        db,
+        idOrExamId,
       );
-      if (submission && !WRITABLE_SUBMISSION_STATES.includes(submission.status)) {
-        throw Error("Marks for this examination have already been submitted.");
+      if (exam.status === "Locked") {
+        throw Error("This examination is locked.");
+      }
+      if (!isResponsibilityEditableByTeacher(resp.status)) {
+        throw Error("Marks for this responsibility have already been submitted.");
       }
 
-      const components = (db.assessmentComponents || []).filter(
-        (c) => c.examId === examId,
-      );
+      const components = effectiveComponentsForSubject(db, exam, examSubject);
       const scheme = resolveGradingScheme(db, exam.gradingSchemeId);
-      const students = roster(db, exam.classId);
+      const students = getResponsibilityRoster(db, exam, resp);
       const now = new Date().toISOString();
+      const actorUserId = actor?.userId || teacherId;
+
+      const prevByStu = new Map(
+        (db.studentMarks || [])
+          .filter(
+            (m) =>
+              m.responsibilityId === resp.id ||
+              (m.examId === exam.id &&
+                m.classId === resp.classId &&
+                m.subjectId === resp.subjectId),
+          )
+          .map((m) => [m.studentId, m]),
+      );
 
       const newRecords = [];
+      const revisions = [];
+      const wasReturned = resp.status === "Returned for Correction";
+
       for (const student of students) {
         const input = entriesByStudent[student.id];
         if (!input) {
           throw Error(`Enter marks or attendance status for ${student.name}.`);
         }
         const examStatus =
-          input.examStatus === "Absent"
+          input.absent || input.examStatus === "Absent"
             ? "Absent"
             : input.examStatus === "Exempt" && exam.allowExempt
               ? "Exempt"
@@ -146,11 +275,11 @@ export const marksService = {
         if (examStatus === "Present") {
           for (const comp of components) {
             const raw = input.scores?.[comp.id];
-            const check = validateComponentScore(raw, comp.maxMarks);
+            const check = validateComponentScore(raw, comp.maxMarks, {
+              allowDecimals: Boolean(exam.allowDecimals),
+            });
             if (!check.valid) {
-              throw Error(
-                `${student.name}: ${comp.name} marks must be between 0 and ${comp.maxMarks}.`,
-              );
+              throw Error(`${student.name}: ${comp.name} — ${check.error}`);
             }
             if (check.missing && comp.required !== false) {
               throw Error(
@@ -163,90 +292,142 @@ export const marksService = {
           }
         }
 
+        const existing = prevByStu.get(student.id);
         const record = {
-          id: `${examId}_${student.id}`,
-          examId,
+          id: existing?.id || `${resp.id}__${student.id}`,
+          examId: exam.id,
+          responsibilityId: resp.id,
           studentId: student.id,
-          classId: exam.classId,
-          subjectId: exam.subjectId,
+          classId: resp.classId,
+          sectionId: resp.sectionId,
+          subjectId: resp.subjectId,
           academicSessionId: exam.academicSessionId || db.sessionId,
           sessionId: exam.sessionId || db.sessionId,
-          teacherId: db.teachers[0].id,
+          teacherId,
           examStatus,
+          absent: examStatus === "Absent",
           scores: cleanScores,
+          maxMarks: examSubject?.maxMarks ?? exam.maxMarks,
+          totalMarks: null,
           remarks: (input.remarks || "").trim(),
+          enteredByUserId: existing?.enteredByUserId || actorUserId,
+          enteredByRole: existing?.enteredByRole || "teacher",
+          lastModifiedByUserId: actorUserId,
+          lastModifiedByRole: actor?.actingTeacherId ? "admin" : "teacher",
           updatedAt: now,
         };
 
-        const evalRes = evaluateStudentExamMark({
+        const evalRes = evaluateStudentMark({
           exam,
+          examSubject,
           components,
           markRecord: record,
           scheme,
         });
         if (!evalRes.complete || evalRes.hasInvalid) {
-          throw Error(`Complete valid marks for ${student.name} before submitting.`);
+          throw Error(
+            `Complete valid marks for ${student.name} before submitting.`,
+          );
         }
+        record.totalMarks = evalRes.total;
+
+        if (
+          wasReturned &&
+          existing &&
+          (existing.examStatus !== record.examStatus ||
+            JSON.stringify(existing.scores || {}) !==
+              JSON.stringify(record.scores))
+        ) {
+          revisions.push({
+            id: crypto.randomUUID(),
+            examId: exam.id,
+            responsibilityId: resp.id,
+            studentId: student.id,
+            classId: resp.classId,
+            subjectId: resp.subjectId,
+            responsibleTeacherId: teacherId,
+            actorUserId,
+            actorRole: actor?.actingTeacherId ? "admin" : "teacher",
+            actorName: db.teachers?.[0]?.name || "Teacher",
+            actingTeacherId: actor?.actingTeacherId || null,
+            previousStatus: existing.examStatus,
+            updatedStatus: record.examStatus,
+            originalScores: existing.scores || {},
+            updatedScores: record.scores,
+            originalTotal: existing.totalMarks ?? null,
+            updatedTotal: record.totalMarks,
+            reason: "Resubmitted after correction request",
+            timestamp: now,
+          });
+        }
+
         newRecords.push(record);
       }
 
+      const allowedIds = new Set(students.map((s) => s.id));
       db.studentMarks = [
-        ...(db.studentMarks || []).filter((m) => m.examId !== examId || !students.some(s=>s.id===m.studentId)),
+        ...(db.studentMarks || []).filter(
+          (m) =>
+            !(
+              (m.responsibilityId === resp.id ||
+                (m.examId === exam.id &&
+                  m.classId === resp.classId &&
+                  m.subjectId === resp.subjectId)) &&
+              allowedIds.has(m.studentId)
+            ),
+        ),
         ...newRecords,
       ];
 
-      if (submission) {
-        submission.status = "Submitted";
-        submission.submittedAt = now;
-        submission.updatedAt = now;
-      } else {
-        db.marksSubmissions = [
-          ...(db.marksSubmissions || []),
-          {
-            id: "sub-" + examId,
-            examId,
-            academicSessionId: db.sessionId,
-            sessionId: db.sessionId,
-            classId: exam.classId,
-            subjectId: exam.subjectId,
-            teacherId: db.teachers[0].id,
-            status: "Submitted",
-            submittedAt: now,
-            reviewedBy: "",
-            feedback: "",
-            updatedAt: now,
-          },
+      if (revisions.length) {
+        db.marksRevisionHistory = [
+          ...revisions,
+          ...(db.marksRevisionHistory || []),
         ];
       }
+
+      resp.status = "Submitted";
+      resp.submittedAt = now;
+      resp.submittedByUserId = actorUserId;
+      resp.submittedByRole = actor?.actingTeacherId ? "admin" : "teacher";
+      resp.lastUpdatedAt = now;
+      syncSubmissionMirror(db, resp, exam, now);
 
       logActivity(db, `Marks submitted for verification (${exam.name})`);
     });
   },
 
-  requestCorrection(examId, { studentId, proposedCorrection, reason }) {
+  requestCorrection(idOrExamId, { studentId, proposedCorrection, reason }) {
     return change((db) => {
-      const exam = (db.examinations || []).find((e) => e.id === examId);
-      if (!exam) throw Error("This examination is unavailable.");
-      const student = roster(db, exam.classId).find((s) => s.id === studentId);
+      const { resp, exam, teacherId } = resolveTargetResponsibility(
+        db,
+        idOrExamId,
+      );
+      const student = getResponsibilityRoster(db, exam, resp).find(
+        (s) => s.id === studentId,
+      );
       if (!student) throw Error("Choose a student from this class.");
       if (!proposedCorrection?.trim() || !reason?.trim()) {
         throw Error("Enter the proposed correction and reason.");
       }
 
       const existing = (db.studentMarks || []).find(
-        (m) => m.examId === examId && m.studentId === studentId,
+        (m) =>
+          (m.responsibilityId === resp.id || m.examId === exam.id) &&
+          m.studentId === studentId,
       );
 
       db.marksCorrectionRequests = db.marksCorrectionRequests || [];
       db.marksCorrectionRequests.unshift({
         id: crypto.randomUUID(),
-        examId,
+        responsibilityId: resp.id,
+        examId: exam.id,
         studentId,
-        classId: exam.classId,
-        subjectId: exam.subjectId,
+        classId: resp.classId,
+        subjectId: resp.subjectId,
         academicSessionId: db.sessionId,
         sessionId: db.sessionId,
-        teacherId: db.teachers[0].id,
+        teacherId,
         existingMarks: existing?.scores || {},
         existingStatus: existing?.examStatus || "Not Entered",
         proposedCorrection: proposedCorrection.trim(),

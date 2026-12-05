@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import {
+  AlertTriangle,
   Award,
   BookOpen,
   CalendarDays,
@@ -33,20 +34,35 @@ export default function ExaminationDetails() {
         </Link>
         <EmptyState
           title="Examination unavailable"
-          detail="Choose an assigned examination from Examinations & marks."
+          detail="This examination responsibility is either unassigned or still in draft."
         />
       </>
     );
   }
 
-  const { exam, classInfo: cls, components, submission, scheme, summary } =
-    bundle;
-  const subStatus = submission?.status || "Draft";
-  const editable = ["Draft", "Correction Requested"].includes(subStatus);
-  const teacher = db.teachers[0];
-  const session = db.academicSessions.find((s) => s.id === exam.sessionId);
+  const {
+    id,
+    exam,
+    responsibility,
+    classInfo: cls,
+    subject,
+    components,
+    scheme,
+    summary,
+    editable,
+  } = bundle;
+
+  const teacher =
+    db.teachers.find((t) => t.id === responsibility.responsibleTeacherId) ||
+    db.teachers[0];
+  const session = db.academicSessions.find(
+    (s) => s.id === (exam.academicSessionId || exam.sessionId),
+  );
   const corrections = (db.marksCorrectionRequests || []).filter(
-    (r) => r.examId === exam.id,
+    (r) => r.responsibilityId === id || r.examId === exam.id,
+  );
+  const revisions = (db.marksRevisionHistory || []).filter(
+    (h) => h.responsibilityId === id,
   );
 
   return (
@@ -57,30 +73,27 @@ export default function ExaminationDetails() {
 
       <PageHeader
         title={exam.name}
-        subtitle={`${cls?.label} · ${cls?.subject?.name} · ${exam.examType}`}
+        subtitle={`${cls?.label} · ${subject?.name || cls?.subject?.name} · ${exam.examType}`}
       >
-        <Link
-          className="btn primary"
-          to={`/teacher/examinations/${exam.id}/marks`}
-        >
+        <Link className="btn primary" to={`/teacher/examinations/${id}/marks`}>
           <FileSpreadsheet size={16} />
           {editable ? "Open marks entry" : "View marks register"}
         </Link>
       </PageHeader>
 
-      {submission?.feedback && (
+      {responsibility.reviewRemarks && (
         <div className="callout actions between">
           <span>
-            <strong>Reviewer note:</strong> {submission.feedback}
+            <strong>Administration note:</strong> {responsibility.reviewRemarks}
           </span>
-          <StatusBadge>{subStatus}</StatusBadge>
+          <StatusBadge>{responsibility.status}</StatusBadge>
         </div>
       )}
 
       <div className="info-strip">
         <div>
           <CalendarDays size={18} />
-          Exam: {displayDate(exam.examDate)}
+          Exam: {displayDate(exam.startDate || exam.examDate)}
         </div>
         <div>
           <Clock3 size={18} />
@@ -88,18 +101,22 @@ export default function ExaminationDetails() {
         </div>
         <div>
           <BookOpen size={18} />
-          Max marks: {exam.maxMarks}
+          Max / Pass: {exam.maxMarks} / {exam.passingMarks}
         </div>
         <div>
           <UserRound size={18} />
-          {teacher.name}
+          {teacher?.name || "Assigned Teacher"}
         </div>
         <div>
-          <StatusBadge>{exam.status}</StatusBadge>
+          <StatusBadge>{responsibility.status}</StatusBadge>
         </div>
-        <div>
-          <StatusBadge>{subStatus}</StatusBadge>
-        </div>
+        {summary.isOverdue && (
+          <div>
+            <StatusBadge tone="red">
+              <AlertTriangle size={12} /> Overdue
+            </StatusBadge>
+          </div>
+        )}
       </div>
 
       <div className="dashboard-grid">
@@ -107,7 +124,7 @@ export default function ExaminationDetails() {
           <dl className="details padded">
             <div>
               <dt>Academic session</dt>
-              <dd>{session?.name || db.academicSessions[0].name}</dd>
+              <dd>{session?.name || db.academicSessions[0]?.name}</dd>
             </div>
             <div>
               <dt>Class & section</dt>
@@ -115,13 +132,17 @@ export default function ExaminationDetails() {
             </div>
             <div>
               <dt>Subject</dt>
-              <dd>{cls?.subject?.name}</dd>
+              <dd>{subject?.name || cls?.subject?.name}</dd>
             </div>
             <div>
               <dt>Grading scheme</dt>
               <dd>
                 {scheme.name} (Pass {scheme.passPercentage}%)
               </dd>
+            </div>
+            <div>
+              <dt>Decimal marks</dt>
+              <dd>{exam.allowDecimals ? "Permitted" : "Whole numbers only"}</dd>
             </div>
             <div>
               <dt>Exemptions</dt>
@@ -138,6 +159,10 @@ export default function ExaminationDetails() {
             </p>
             <ProgressBar value={summary.completionPercentage} />
             <dl className="details">
+              <div>
+                <dt>Pending</dt>
+                <dd>{summary.pendingCount}</dd>
+              </div>
               <div>
                 <dt>Absent</dt>
                 <dd>{summary.absentCount}</dd>
@@ -194,6 +219,29 @@ export default function ExaminationDetails() {
           </DataTable>
         </Panel>
       </div>
+
+      {revisions.length > 0 && (
+        <Panel title="Administration & revision updates" icon={Clock3}>
+          {revisions.slice(0, 8).map((rev) => {
+            const stu = db.students.find((s) => s.id === rev.studentId);
+            return (
+              <div className="mini-row" key={rev.id}>
+                <span>
+                  <strong>
+                    {stu?.name || rev.studentId}:{" "}
+                    {rev.originalTotal ?? rev.previousStatus} →{" "}
+                    {rev.updatedTotal ?? rev.updatedStatus}
+                  </strong>
+                  <small>
+                    {rev.actorName} · {rev.reason}
+                  </small>
+                </span>
+                <small>{displayDate(rev.timestamp)}</small>
+              </div>
+            );
+          })}
+        </Panel>
+      )}
 
       {corrections.length > 0 && (
         <Panel title="Marks correction requests" icon={Clock3}>

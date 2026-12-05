@@ -100,23 +100,22 @@ export function analytics(db, sessionId) {
       const marks = db.studentMarks.filter(
         (m) => m.examId === e.id && m.examStatus === "Present",
       );
+      const obtained = marks.reduce(
+        (sum, m) =>
+          sum +
+          Object.values(m.scores || {}).reduce((a, b) => a + Number(b), 0),
+        0,
+      );
+      const possible = marks.reduce(
+        (sum, m) => sum + Number(m.maxMarks || e.maxMarks || 100),
+        0,
+      );
       return {
         name: e.name,
-        value: marks.length
-          ? Math.round(
-              (100 *
-                marks.reduce(
-                  (sum, m) =>
-                    sum +
-                    Object.values(m.scores || {}).reduce(
-                      (a, b) => a + Number(b),
-                      0,
-                    ),
-                  0,
-                )) /
-                (marks.length * e.maxMarks),
-            )
-          : null,
+        value:
+          marks.length && possible > 0
+            ? Math.round((100 * obtained) / possible)
+            : null,
       };
     }),
     "Teacher workload": db.teachers.map((t) => ({

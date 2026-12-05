@@ -3467,3 +3467,58 @@ select {
     display: block;
   }
 }
+
+/* Examination Management (Shared & Teacher Portal) */
+.exam-stats-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.exam-stats-6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.teacher-exam-groups {
+  display: grid;
+  gap: 20px;
+}
+.teacher-exam-group {
+  display: grid;
+  gap: 12px;
+}
+.teacher-exam-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.teacher-exam-group-head h2 {
+  margin: 0;
+}
+.marks-register-root {
+  display: grid;
+  gap: 14px;
+}
+.csv-preview-box {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--hover);
+}
+@media (max-width: 1100px) {
+  .exam-stats-5,
+  .exam-stats-6 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .exam-stats-5,
+  .exam-stats-6 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

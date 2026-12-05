@@ -10,11 +10,13 @@ export const SCHOOL_WORKSPACE_ID = "school-erp-v2";
 
 export const WORKSPACE_META_KEYS = Object.freeze([
   "schema",
+  "examinationSchema",
   "sessionId",
   "staffAttendancePolicy",
   "teacherPreferences",
   "preferences",
   "settings",
+  "examinationSettings",
 ]);
 
 export const WORKSPACE_COLLECTION_KEYS = Object.freeze([
@@ -40,9 +42,16 @@ export const WORKSPACE_COLLECTION_KEYS = Object.freeze([
   "gradingSchemes",
   "assessmentComponents",
   "examinations",
+  "examinationClasses",
+  "examinationSubjects",
+  "examinationResponsibilities",
+  "examinationStudentRoster",
   "studentMarks",
   "marksSubmissions",
   "marksCorrectionRequests",
+  "marksRevisionHistory",
+  "examinationResults",
+  "resultVersions",
   "teacherRemarks",
   "academicEvents",
   "notices",

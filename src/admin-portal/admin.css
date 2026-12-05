@@ -982,3 +982,193 @@
     right: auto;
   }
 }
+
+/* Admin Examination Management */
+.admin-examinations-page,
+.exam-wizard-page,
+.admin-exam-details,
+.exam-monitoring-wrap,
+.exam-results-wrap,
+.admin-marks-editor-tab {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.exam-toolbar {
+  display: grid;
+  gap: 12px;
+}
+.exam-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 12px;
+}
+.monitor-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.monitor-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  font-size: 12px;
+  color: var(--text);
+}
+.monitor-pill.active {
+  background: var(--soft);
+  border-color: var(--primary);
+  color: var(--link);
+}
+.monitor-pill.danger b {
+  color: var(--error);
+}
+.teacher-monitor-list {
+  display: grid;
+  gap: 10px;
+}
+.teacher-group-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--card);
+}
+.teacher-group-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 13px 16px;
+  background: var(--hover);
+  border: 0;
+  text-align: left;
+  color: var(--text);
+}
+.teacher-group-items {
+  border-top: 1px solid var(--border);
+}
+.class-group-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.class-group-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  background: var(--card);
+}
+.section-pills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.section-pick-card {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  min-height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--hover);
+  text-align: left;
+}
+.section-pick-card.selected {
+  background: var(--soft);
+  border-color: var(--primary);
+  color: var(--link);
+}
+.subject-add-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.subject-config-list {
+  display: grid;
+  gap: 12px;
+}
+.subject-config-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  background: var(--card);
+}
+.components-editor {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 8px;
+}
+.exam-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.exam-type-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--hover);
+  font-size: 12px;
+}
+.exam-type-chip button {
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--muted);
+}
+.scheme-card {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 10px;
+}
+.band-rows {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+}
+.issue-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+.mobile-only-btn {
+  display: none;
+}
+@media (max-width: 900px) {
+  .exam-settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .mobile-only-btn {
+    display: inline-flex;
+  }
+  .exam-filters-panel {
+    display: none;
+  }
+  .exam-filters-panel.open {
+    display: block;
+  }
+}

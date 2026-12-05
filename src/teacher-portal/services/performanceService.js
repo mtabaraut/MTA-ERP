@@ -5,6 +5,7 @@ import {
   homeworkStatus,
 } from "../utils/records.js";
 import {
+  effectiveComponentsForSubject,
   evaluateStudentExamMark,
   resolveGradingScheme,
 } from "../utils/gradingUtils.js";
@@ -28,6 +29,64 @@ function studentHomeworkMetrics(db, student) {
 }
 
 function studentExamRecords(db, student, filters = {}) {
+  const resps = (db.examinationResponsibilities || []).filter((r) => {
+    const exam = (db.examinations || []).find((e) => e.id === r.examId);
+    if (!exam || exam.status === "Draft" || exam.status === "Archived") return false;
+    const examDate = exam.startDate || exam.examDate || "";
+    return (
+      r.classId === student.classId &&
+      (!filters.sessionId || (r.sessionId || exam.sessionId) === filters.sessionId) &&
+      (!filters.subjectId || r.subjectId === filters.subjectId) &&
+      (!filters.examId || exam.id === filters.examId) &&
+      (!filters.fromDate || examDate >= filters.fromDate) &&
+      (!filters.toDate || examDate <= filters.toDate)
+    );
+  });
+
+  if (resps.length > 0) {
+    return resps
+      .map((resp) => {
+        const exam = (db.examinations || []).find((e) => e.id === resp.examId);
+        const es = (db.examinationSubjects || []).find(
+          (x) =>
+            x.id === resp.examSubjectId ||
+            (x.examId === resp.examId &&
+              x.classId === resp.classId &&
+              x.subjectId === resp.subjectId),
+        );
+        const components = effectiveComponentsForSubject(db, exam, es);
+        const markRecord = (db.studentMarks || []).find(
+          (m) =>
+            m.studentId === student.id &&
+            (m.responsibilityId === resp.id ||
+              (m.examId === exam.id &&
+                m.classId === resp.classId &&
+                m.subjectId === resp.subjectId)),
+        );
+        const scheme = resolveGradingScheme(db, exam.gradingSchemeId);
+        const evalRes = evaluateStudentExamMark({
+          exam,
+          examSubject: es,
+          components,
+          markRecord,
+          scheme,
+        });
+        return {
+          exam,
+          responsibility: resp,
+          components,
+          markRecord,
+          scheme,
+          evalRes,
+        };
+      })
+      .sort((a, b) =>
+        (a.exam.startDate || a.exam.examDate || "").localeCompare(
+          b.exam.startDate || b.exam.examDate || "",
+        ),
+      );
+  }
+
   const exams = (db.examinations || []).filter(
     (e) =>
       e.classId === student.classId &&
@@ -40,9 +99,7 @@ function studentExamRecords(db, student, filters = {}) {
 
   return exams
     .map((exam) => {
-      const components = (db.assessmentComponents || [])
-        .filter((c) => c.examId === exam.id)
-        .sort((a, b) => a.order - b.order);
+      const components = effectiveComponentsForSubject(db, exam, null);
       const markRecord = (db.studentMarks || []).find(
         (m) => m.examId === exam.id && m.studentId === student.id,
       );
@@ -143,28 +200,44 @@ export const performanceService = {
       : null;
     const supportCount = directory.filter((d) => d.needsSupport).length;
 
-    const relevantExams = (db.examinations || []).filter(
-      (e) =>
-        classIds.has(e.classId) &&
-        (!filters.subjectId || e.subjectId === filters.subjectId) &&
-        (!filters.examId || e.id === filters.examId),
+    const relevantResps = (db.examinationResponsibilities || []).filter(
+      (r) => {
+        const exam = (db.examinations || []).find((e) => e.id === r.examId);
+        return (
+          exam &&
+          exam.status !== "Draft" &&
+          exam.status !== "Archived" &&
+          classIds.has(r.classId) &&
+          (!filters.subjectId || r.subjectId === filters.subjectId) &&
+          (!filters.examId || r.examId === filters.examId)
+        );
+      },
     );
-    const totalExpectedEntries = relevantExams.reduce(
-      (n, e) => n + students.filter((s) => s.classId === e.classId).length,
+    const totalExpectedEntries = relevantResps.reduce(
+      (n, r) => n + students.filter((s) => s.classId === r.classId).length,
       0,
     );
-    const enteredEntries = relevantExams.reduce((n, e) => {
-      const comps = (db.assessmentComponents || []).filter(
-        (c) => c.examId === e.id,
+    const enteredEntries = relevantResps.reduce((n, r) => {
+      const exam = (db.examinations || []).find((e) => e.id === r.examId);
+      const es = (db.examinationSubjects || []).find(
+        (x) => x.id === r.examSubjectId,
       );
-      const scheme = resolveGradingScheme(db, e.gradingSchemeId);
-      const marks = (db.studentMarks || []).filter((m) => m.examId === e.id);
+      const comps = effectiveComponentsForSubject(db, exam, es);
+      const scheme = resolveGradingScheme(db, exam?.gradingSchemeId);
+      const marks = (db.studentMarks || []).filter(
+        (m) =>
+          m.responsibilityId === r.id ||
+          (m.examId === r.examId &&
+            m.classId === r.classId &&
+            m.subjectId === r.subjectId),
+      );
       return (
         n +
         marks.filter(
           (m) =>
             evaluateStudentExamMark({
-              exam: e,
+              exam,
+              examSubject: es,
               components: comps,
               markRecord: m,
               scheme,
@@ -177,18 +250,33 @@ export const performanceService = {
       : 0;
 
     // Chart datasets derived from real records
-    const examTrend = [...relevantExams]
-      .sort((a, b) => a.examDate.localeCompare(b.examDate))
-      .map((exam) => {
-        const comps = (db.assessmentComponents || []).filter(
-          (c) => c.examId === exam.id,
+    const examTrend = [...relevantResps]
+      .sort((a, b) => {
+        const ea = (db.examinations || []).find((e) => e.id === a.examId);
+        const eb = (db.examinations || []).find((e) => e.id === b.examId);
+        return (ea?.startDate || ea?.examDate || "").localeCompare(
+          eb?.startDate || eb?.examDate || "",
         );
-        const scheme = resolveGradingScheme(db, exam.gradingSchemeId);
+      })
+      .map((resp) => {
+        const exam = (db.examinations || []).find((e) => e.id === resp.examId);
+        const es = (db.examinationSubjects || []).find(
+          (x) => x.id === resp.examSubjectId,
+        );
+        const comps = effectiveComponentsForSubject(db, exam, es);
+        const scheme = resolveGradingScheme(db, exam?.gradingSchemeId);
         const evals = (db.studentMarks || [])
-          .filter((m) => m.examId === exam.id)
+          .filter(
+            (m) =>
+              m.responsibilityId === resp.id ||
+              (m.examId === resp.examId &&
+                m.classId === resp.classId &&
+                m.subjectId === resp.subjectId),
+          )
           .map((m) =>
             evaluateStudentExamMark({
               exam,
+              examSubject: es,
               components: comps,
               markRecord: m,
               scheme,
@@ -196,7 +284,7 @@ export const performanceService = {
           )
           .filter((r) => r.examStatus === "Present" && r.complete);
         return {
-          name: exam.name.split(" — ")[0],
+          name: (exam?.name || "").split(" — ")[0],
           average: evals.length
             ? Math.round(
                 (evals.reduce((a, r) => a + r.percentage, 0) * 10) /
@@ -252,12 +340,19 @@ export const performanceService = {
     }));
 
     const componentMap = new Map();
-    relevantExams.forEach((exam) => {
-      const comps = (db.assessmentComponents || []).filter(
-        (c) => c.examId === exam.id,
+    relevantResps.forEach((resp) => {
+      const exam = (db.examinations || []).find((e) => e.id === resp.examId);
+      const es = (db.examinationSubjects || []).find(
+        (x) => x.id === resp.examSubjectId,
       );
+      const comps = effectiveComponentsForSubject(db, exam, es);
       const marks = (db.studentMarks || []).filter(
-        (m) => m.examId === exam.id && m.examStatus === "Present",
+        (m) =>
+          (m.responsibilityId === resp.id ||
+            (m.examId === resp.examId &&
+              m.classId === resp.classId &&
+              m.subjectId === resp.subjectId)) &&
+          m.examStatus === "Present",
       );
       comps.forEach((comp) => {
         const vals = marks
