@@ -13,6 +13,14 @@ export const teacherService = {
       logActivity(db, "Contact information updated");
     });
   },
+  updatePhoto(photoUrl) {
+    return change((db) => {
+      if (!photoUrl || typeof photoUrl !== "string")
+        throw Error("Choose a valid profile image.");
+      db.teachers[0].photo = photoUrl.trim();
+      logActivity(db, "Profile photograph updated");
+    });
+  },
   preference(key, value) {
     return change((db) => {
       if (key in db.preferences) {

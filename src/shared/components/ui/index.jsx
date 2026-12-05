@@ -515,10 +515,10 @@ export function FilesList({ files = [], onRemove }) {
             {f.name}{" "}
             <small>({Math.max(1, Math.round(f.size / 1024))} KB)</small>
           </span>
-          {getPreview(f.id) && (
+          {getPreview(f) && (
             <a
               className="text-btn"
-              href={getPreview(f.id)}
+              href={getPreview(f)}
               target="_blank"
               rel="noreferrer"
             >

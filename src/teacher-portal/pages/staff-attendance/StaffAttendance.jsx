@@ -34,7 +34,7 @@ import {
   schoolTime,
   today,
 } from "../../../shared/utils/dates.js";
-import { fileMetadata } from "../../../shared/services/fileService.js";
+import { uploadFiles } from "../../../shared/services/fileService.js";
 import { useTeacherPortal } from "../../hooks/useTeacherPortal.js";
 import {
   computeStaffAttendanceSummary,
@@ -541,11 +541,14 @@ export default function StaffAttendance() {
               <FileUpload
                 label="Supporting attachment (optional)"
                 accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx"
-                onChange={(e) => {
+                onChange={async (e) => {
+                  const selected = Array.from(e.target.files || []);
+                  e.target.value = "";
+                  if (!selected.length) return;
                   try {
-                    const files = Array.from(e.target.files, (f) =>
-                      fileMetadata(f),
-                    );
+                    const files = await uploadFiles(selected, {
+                      folder: "mta-erp/staff-attendance",
+                    });
                     setCorrForm((f) => ({
                       ...f,
                       attachments: [...f.attachments, ...files],
@@ -553,7 +556,6 @@ export default function StaffAttendance() {
                   } catch (err) {
                     notify(err.message, true);
                   }
-                  e.target.value = "";
                 }}
               />
               <FilesList

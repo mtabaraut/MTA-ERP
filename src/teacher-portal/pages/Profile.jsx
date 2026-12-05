@@ -25,10 +25,8 @@ import {
   StatusBadge,
 } from "../../shared/components/ui/index.jsx";
 import { displayDate } from "../../shared/utils/dates.js";
-import {
-  getPreview,
-  fileMetadata,
-} from "../../shared/services/fileService.js";
+import { uploadImage } from "../../shared/services/fileService.js";
+import { isCloudinaryConfigured } from "../../config/cloudinary/index.js";
 import { useTeacherPortal } from "../hooks/useTeacherPortal.js";
 import { classInfo } from "../utils/records.js";
 import { teacherService } from "../services/teacherService.js";
@@ -124,28 +122,41 @@ export default function Profile() {
             <div className="padded">
               <label className="file-pick">
                 <Camera size={16} />
-                Select a preview image
+                {busy ? "Uploading image…" : "Upload profile image"}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/gif"
-                  onChange={(e) => {
+                  disabled={busy}
+                  onChange={async (e) => {
                     const f = e.target.files[0];
+                    e.target.value = "";
                     if (!f) return;
+                    setBusy(true);
                     try {
-                      const url = getPreview(fileMetadata(f, true).id);
+                      const uploaded = await uploadImage(f, {
+                        folder: "mta-erp/profiles",
+                      });
+                      const url = uploaded.secureUrl || uploaded.url;
                       if (!url) throw Error("Choose a supported image.");
                       setPhoto(url);
-                      notify("Profile image preview updated");
+                      await run(
+                        teacherService.updatePhoto(url),
+                        isCloudinaryConfigured()
+                          ? "Profile image uploaded to Cloudinary"
+                          : "Profile image preview updated",
+                      );
                     } catch (err) {
                       notify(err.message, true);
+                    } finally {
+                      setBusy(false);
                     }
-                    e.target.value = "";
                   }}
                 />
               </label>
               <small>
-                Local preview for this session. Permanent uploads require
-                Firebase Storage.
+                {isCloudinaryConfigured()
+                  ? "Images are uploaded to Cloudinary and saved to your profile."
+                  : "Local preview for this session. Configure Cloudinary in .env.local for permanent uploads."}
               </small>
             </div>
           </Panel>

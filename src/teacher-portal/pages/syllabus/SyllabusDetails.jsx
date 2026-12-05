@@ -25,7 +25,7 @@ import {
   StatusBadge,
 } from "../../../shared/components/ui/index.jsx";
 import { displayDate, today } from "../../../shared/utils/dates.js";
-import { fileMetadata } from "../../../shared/services/fileService.js";
+import { uploadFiles } from "../../../shared/services/fileService.js";
 import { useTeacherPortal } from "../../hooks/useTeacherPortal.js";
 import { classInfo } from "../../utils/records.js";
 import {
@@ -345,11 +345,14 @@ export default function SyllabusDetails() {
                 label="Teaching materials"
                 multiple
                 accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.odt"
-                onChange={(e) => {
+                onChange={async (e) => {
+                  const selected = Array.from(e.target.files || []);
+                  e.target.value = "";
+                  if (!selected.length) return;
                   try {
-                    const files = Array.from(e.target.files, (f) =>
-                      fileMetadata(f),
-                    );
+                    const files = await uploadFiles(selected, {
+                      folder: "mta-erp/syllabus",
+                    });
                     setEditingTopic((t) => ({
                       ...t,
                       resources: [...t.resources, ...files],
@@ -357,7 +360,6 @@ export default function SyllabusDetails() {
                   } catch (err) {
                     notify(err.message, true);
                   }
-                  e.target.value = "";
                 }}
               />
               <FilesList

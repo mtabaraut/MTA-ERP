@@ -1,34 +1,32 @@
+import { readEnv } from "../../shared/utils/env.js";
 
 export const REQUIRED_FIREBASE_KEYS = Object.freeze([
   "apiKey",
   "authDomain",
   "projectId",
-  "storageBucket",
-  "messagingSenderId",
   "appId",
 ]);
 
-function readEnv(key) {
-  return typeof import.meta !== "undefined" && import.meta.env
-    ? import.meta.env[key] || ""
-    : "";
+export function getFirebaseConfig() {
+  return Object.freeze({
+    apiKey: readEnv("VITE_FIREBASE_API_KEY"),
+    authDomain: readEnv("VITE_FIREBASE_AUTH_DOMAIN"),
+    projectId: readEnv("VITE_FIREBASE_PROJECT_ID"),
+    storageBucket: readEnv("VITE_FIREBASE_STORAGE_BUCKET"),
+    messagingSenderId: readEnv("VITE_FIREBASE_MESSAGING_SENDER_ID"),
+    appId: readEnv("VITE_FIREBASE_APP_ID"),
+    vapidKey: readEnv("VITE_FIREBASE_VAPID_KEY"),
+  });
 }
 
-export const firebaseConfig = Object.freeze({
-  apiKey: readEnv("VITE_FIREBASE_API_KEY"),
-  authDomain: readEnv("VITE_FIREBASE_AUTH_DOMAIN"),
-  projectId: readEnv("VITE_FIREBASE_PROJECT_ID"),
-  storageBucket: readEnv("VITE_FIREBASE_STORAGE_BUCKET"),
-  messagingSenderId: readEnv("VITE_FIREBASE_MESSAGING_SENDER_ID"),
-  appId: readEnv("VITE_FIREBASE_APP_ID"),
-  vapidKey: readEnv("VITE_FIREBASE_VAPID_KEY"),
-});
+export const firebaseConfig = getFirebaseConfig();
 
-export function isFirebaseConfigured() {
-  return REQUIRED_FIREBASE_KEYS.every((key) => Boolean(firebaseConfig[key]));
+export function isFirebaseConfigured(config = getFirebaseConfig()) {
+  return REQUIRED_FIREBASE_KEYS.every((key) => Boolean(config[key]));
 }
 
 export const FIRESTORE_COLLECTIONS = Object.freeze({
+  WORKSPACES: "workspaces",
   USERS: "users",
   TEACHERS: "teachers",
   STUDENTS: "students",
@@ -60,6 +58,8 @@ export const FIRESTORE_COLLECTIONS = Object.freeze({
   TASKS: "tasks",
   TASK_SUBMISSIONS: "taskSubmissions",
   TASK_REVIEWS: "taskReviews",
+  TASK_ACTIVITY: "taskActivity",
+  STAFF_ATTENDANCE_POLICY: "staffAttendancePolicy",
   STAFF_ATTENDANCE: "staffAttendance",
   STAFF_ATTENDANCE_CORRECTION_REQUESTS: "staffAttendanceCorrectionRequests",
   LEAVE_TYPES: "leaveTypes",
@@ -67,6 +67,7 @@ export const FIRESTORE_COLLECTIONS = Object.freeze({
   LEAVE_APPLICATIONS: "leaveApplications",
   LEAVE_APPROVALS: "leaveApprovals",
   GUARDIAN_RELATIONSHIPS: "guardianRelationships",
+  MESSAGE_TEMPLATES: "messageTemplates",
   CONVERSATIONS: "conversations",
   MESSAGES: "messages",
   PARENT_TEACHER_MEETINGS: "parentTeacherMeetings",

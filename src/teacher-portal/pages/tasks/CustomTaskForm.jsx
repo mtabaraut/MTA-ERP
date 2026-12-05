@@ -14,7 +14,7 @@ import {
   SelectInput,
 } from "../../../shared/components/ui/index.jsx";
 import { dayOffset } from "../../../shared/utils/dates.js";
-import { fileMetadata } from "../../../shared/services/fileService.js";
+import { uploadFiles } from "../../../shared/services/fileService.js";
 import { useTeacherPortal } from "../../hooks/useTeacherPortal.js";
 import { classInfo } from "../../utils/records.js";
 import {
@@ -195,11 +195,14 @@ export default function CustomTaskForm() {
               label="Reference attachments (optional)"
               multiple
               accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.odt"
-              onChange={(e) => {
+              onChange={async (e) => {
+                const selected = Array.from(e.target.files || []);
+                e.target.value = "";
+                if (!selected.length) return;
                 try {
-                  const files = Array.from(e.target.files, (f) =>
-                    fileMetadata(f),
-                  );
+                  const files = await uploadFiles(selected, {
+                    folder: "mta-erp/tasks",
+                  });
                   setForm((prev) => ({
                     ...prev,
                     attachments: [...(prev.attachments || []), ...files],
@@ -207,7 +210,6 @@ export default function CustomTaskForm() {
                 } catch (err) {
                   notify(err.message, true);
                 }
-                e.target.value = "";
               }}
             />
             <FilesList

@@ -49,8 +49,9 @@ import {
 } from "../utils/records.js";
 import {
   homeworkService,
-  fileMetadata,
+  uploadFiles,
 } from "../services/homeworkService.js";
+import { isCloudinaryConfigured } from "../../config/cloudinary/index.js";
 
 export function AssignmentCard({ h, db }) {
   const c = classInfo(db, h.classId),
@@ -311,24 +312,32 @@ export function HomeworkForm() {
             <FileUpload
               label="Attachments"
               multiple
+              disabled={busy}
               accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.odt"
-              onChange={(e) => {
+              onChange={async (e) => {
+                const selected = Array.from(e.target.files || []);
+                e.target.value = "";
+                if (!selected.length) return;
+                setBusy(true);
                 try {
-                  const files = Array.from(e.target.files, (file) =>
-                    fileMetadata(file),
-                  );
+                  const files = await uploadFiles(selected, {
+                    folder: "mta-erp/homework",
+                  });
                   field("attachments", [...form.attachments, ...files]);
                   setError("");
                 } catch (err) {
                   setError(err.message);
                   notify(err.message, true);
+                } finally {
+                  setBusy(false);
                 }
-                e.target.value = "";
               }}
             />
             <small>
-              PDF, image or document · Up to 5 MB each. File names persist
-              locally. Permanent uploads require Firebase Storage.
+              PDF, image or document · Up to 5 MB each.{" "}
+              {isCloudinaryConfigured()
+                ? "Uploads are stored in Cloudinary."
+                : "File names persist locally. Configure Cloudinary in .env.local for permanent uploads."}
             </small>
             {error && (
               <p className="error" role="alert">

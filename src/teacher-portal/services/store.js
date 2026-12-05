@@ -2,6 +2,11 @@ import { seed, seedPhase2, seedPhase3 } from "../data/seed.js";
 import { buildDerivedNotifications } from "./noticeService.js";
 import { today } from "../../shared/utils/dates.js";
 import { STORAGE_KEYS } from "../../shared/constants/storageKeys.js";
+import { isFirebaseConfigured } from "../../config/firebase/index.js";
+import {
+  loadWorkspaceFromFirestore,
+  syncWorkspaceToFirestore,
+} from "./firestoreSync.js";
 import {
   readJsonStore,
   writeJsonStore,
@@ -72,11 +77,36 @@ export function readStore() {
 }
 
 export async function loadWorkspace() {
+  if (isFirebaseConfigured()) {
+    const remote = await loadWorkspaceFromFirestore({ seedFactory: seed });
+    if (remote.schema !== 1) {
+      throw Error("This workspace uses an unsupported data version.");
+    }
+    const hydrated = hydrateStore(remote);
+    writeJsonStore(STORE_KEY, hydrated);
+    return hydrated;
+  }
   await delay();
   return readStore();
 }
 
 export async function change(mutator) {
+  if (isFirebaseConfigured()) {
+    return withStoreLock(STORE_KEY, async () => {
+      const existing = readJsonStore(STORE_KEY);
+      const base = existing
+        ? hydrateStore(existing)
+        : hydrateStore(await loadWorkspaceFromFirestore({ seedFactory: seed }));
+      const prevDb = structuredClone(base);
+      const nextDb = structuredClone(base);
+      mutator(nextDb);
+      nextDb.notifications = buildDerivedNotifications(nextDb);
+      await syncWorkspaceToFirestore(prevDb, nextDb);
+      writeJsonStore(STORE_KEY, nextDb);
+      return nextDb;
+    });
+  }
+
   await delay();
   function save() {
     const data = readStore();
