@@ -1,6 +1,5 @@
 import { change, logActivity } from "./store.js";
 import { classInfo } from "../utils/records.js";
-import { teacherId } from "../data/seed.js";
 
 export function getAuthorisedGuardians(db) {
   const assignedClassIds = new Set(db.classes.map((c) => c.id));
@@ -49,7 +48,7 @@ export const communicationService = {
       const now = new Date().toISOString();
       const conv = {
         id: "conv-" + crypto.randomUUID(),
-        teacherId,
+        teacherId: db.teachers[0].id,
         academicSessionId: db.sessionId,
         sessionId: db.sessionId,
         studentId: guardian.studentId,

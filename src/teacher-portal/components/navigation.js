@@ -66,6 +66,7 @@ export const navGroups = [
     id: "academics",
     title: "ACADEMICS",
     items: [
+      {path:"/teacher/lesson-plans",label:"Lesson plans",icon:NotebookPen},
       {
         path: "/teacher/syllabus",
         label: "Syllabus tracking",

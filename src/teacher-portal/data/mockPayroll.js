@@ -1,8 +1,7 @@
 import { addMonths, monthKey, today } from "../../shared/utils/dates.js";
 
 /**
- * Generates read-only synthetic payroll & payslip records on demand.
- * Intentionally NOT stored in localStorage to uphold payroll privacy rules.
+ * Builds the initial synthetic payslips for the existing demo teacher.
  */
 export function getMockPayrollRecords(teacher, sessionName) {
   const baseMonth = monthKey(today());

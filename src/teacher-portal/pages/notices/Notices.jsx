@@ -23,7 +23,6 @@ import { useTeacherPortal } from "../../hooks/useTeacherPortal.js";
 import { visibleNotifications } from "../../utils/records.js";
 import { noticeService } from "../../services/noticeService.js";
 import { notificationService } from "../../services/teacherService.js";
-import { teacherId } from "../../data/seed.js";
 
 const NOTICE_CATEGORIES = [
   "School announcement",
@@ -83,7 +82,7 @@ export default function Notices() {
 
   const ackIds = new Set(
     (db.noticeAcknowledgements || [])
-      .filter((a) => a.teacherId === teacherId)
+      .filter((a) => a.teacherId === db.teachers[0].id)
       .map((a) => a.noticeId),
   );
 

@@ -70,12 +70,13 @@ class Storage {
   }
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   for (const k of ["localStorage", "sessionStorage"])
     Object.defineProperty(globalThis, k, {
       value: new Storage(),
       configurable: true,
     });
+  await authService.login("MTA-014","TeacherDemo1",false);
 });
 
 test("unique synthetic students, relationships and academic session", () => {
@@ -542,12 +543,12 @@ test("parent communication authorisation, drafts, PTMs, read-only payroll and re
     getCalendarEvents(db2).some((e) => e.title.includes("Progress Check-In")),
   );
 
-  // Salary is read-only and never stored in localStorage
+  // Published synthetic salary is shared with the admin and read-only for teachers
   const payslips = await payrollService.listPayslips(db2);
   assert.equal(payslips.length, 6);
   assert.throws(() => payrollService.updateSalary());
   const rawStore = localStorage.getItem(STORE_KEY);
-  assert.equal(rawStore.includes("netSalary"), false);
+  assert.ok(JSON.parse(rawStore).payrollRecords.every(r => r.isSample));
 
   const pdfBlob = buildPdfBlob({
     title: "Sample Payslip",

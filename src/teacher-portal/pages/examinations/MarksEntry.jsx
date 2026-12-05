@@ -1,3 +1,5 @@
+import {useAuth} from "../../../shared/context/AuthContext.jsx";
+import {getStorageItem,setStorageItem,removeStorageItem} from "../../../shared/utils/storage.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -54,18 +56,20 @@ function buildInitialEntries(students, existingMarks) {
 
 export default function MarksEntry() {
   const { db, run, notify } = useTeacherPortal();
+  const {session}=useAuth();
+  const preview=session.mode==="Preview";
   const { examId } = useParams();
   const bundle = examinationService.getById(db, examId);
 
-  const draftStorageKey = `mta.marks.draft.${examId}`;
-  const [entries, setEntries] = useState(() => {
+  const draftStorageKey = db.teacherId==="teacher-meera" ? `mta.marks.draft.${examId}` : `mta.marks.draft.${db.teacherId}.${examId}`;
+  const [localEntries, setEntries] = useState(() => {
     if (!bundle) return {};
     const existing = (db.studentMarks || []).filter((m) => m.examId === examId);
     const base = buildInitialEntries(bundle.roster, existing);
     const subStatus = bundle.submission?.status || "Draft";
-    if (!["Draft", "Correction Requested"].includes(subStatus)) return base;
+    if (preview || !["Draft", "Correction Requested"].includes(subStatus)) return base;
     try {
-      const cached = localStorage.getItem(draftStorageKey);
+      const cached = getStorageItem(draftStorageKey);
       if (cached) {
         const parsed = JSON.parse(cached);
         return { ...base, ...parsed };
@@ -97,14 +101,16 @@ export default function MarksEntry() {
   const inputRefs = useRef(new Map());
 
   const subStatus = bundle?.submission?.status || "Draft";
-  const locked = !["Draft", "Correction Requested"].includes(subStatus);
+  const locked = preview || !["Draft", "Correction Requested"].includes(subStatus);
+
+  const entries=useMemo(()=>locked && bundle ? buildInitialEntries(bundle.roster,db.studentMarks.filter(m=>m.examId===examId)) : localEntries,[locked,bundle,db.studentMarks,examId,localEntries]);
 
   // Auto-save local draft while editable
   useEffect(() => {
     if (!bundle || locked) return;
     const id = setTimeout(() => {
       try {
-        localStorage.setItem(draftStorageKey, JSON.stringify(entries));
+        setStorageItem(draftStorageKey, JSON.stringify(entries));
       } catch {
         // ignore storage quota errors
       }
@@ -188,7 +194,7 @@ export default function MarksEntry() {
       marksService.saveDraft(exam.id, entries),
       "Marks draft saved",
     );
-    if (ok) localStorage.removeItem(draftStorageKey);
+    if (ok) removeStorageItem(draftStorageKey);
     setBusy(false);
   }
 
@@ -199,7 +205,7 @@ export default function MarksEntry() {
       "Marks submitted for verification",
     );
     if (ok) {
-      localStorage.removeItem(draftStorageKey);
+      removeStorageItem(draftStorageKey);
       setDialog("");
     }
     setBusy(false);

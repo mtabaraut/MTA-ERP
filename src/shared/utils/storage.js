@@ -19,8 +19,12 @@ export function writeJsonStore(key, data) {
   localStorage.setItem(key, JSON.stringify(data));
 }
 
+const pendingWrites = new Map();
 export function withStoreLock(key, task) {
-  return typeof window !== "undefined" && navigator.locks
-    ? navigator.locks.request(key, async () => task())
-    : task();
+  if (typeof window !== "undefined" && navigator.locks)
+    return navigator.locks.request(key, task);
+  const previous = pendingWrites.get(key) || Promise.resolve();
+  const next = previous.catch(() => {}).then(task);
+  pendingWrites.set(key, next);
+  return next.finally(() => { if(pendingWrites.get(key)===next)pendingWrites.delete(key); });
 }

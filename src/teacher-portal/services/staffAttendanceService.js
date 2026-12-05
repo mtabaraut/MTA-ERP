@@ -1,6 +1,5 @@
 import { change, logActivity } from "./store.js";
-import { isDate, schoolTime, today, weekday } from "../../shared/utils/dates.js";
-import { teacherId } from "../data/seed.js";
+import { isDate, schoolTime, today, weekday, schoolWorkingDay } from "../../shared/utils/dates.js";
 
 function toMinutes(hhmm) {
   if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return null;
@@ -53,15 +52,7 @@ export const staffAttendanceService = {
   checkIn(remarks = "") {
     return change((db) => {
       const date = today();
-      if (weekday(date) === 0) {
-        throw Error("Sunday is a scheduled non-working day.");
-      }
-      const isHoliday = (db.academicEvents || []).some(
-        (e) => e.category === "Holidays" && e.date === date,
-      );
-      if (isHoliday) {
-        throw Error("Today is marked as a school holiday.");
-      }
+      if (!schoolWorkingDay(db,date)) throw Error("Today is a scheduled non-working day or school holiday.");
       const onApprovedLeave = (db.leaveApplications || []).some(
         (a) =>
           a.status === "Approved" &&
@@ -93,8 +84,8 @@ export const staffAttendanceService = {
         nowMins > startMins + (policy.lateGraceMinutes || 0);
 
       const record = {
-        id: `sa_${teacherId}_${date}`,
-        teacherId,
+        id: `sa_${db.teachers[0].id}_${date}`,
+        teacherId: db.teachers[0].id,
         academicSessionId: db.sessionId,
         sessionId: db.sessionId,
         date,
@@ -194,7 +185,7 @@ export const staffAttendanceService = {
       db.staffAttendanceCorrectionRequests = [
         {
           id: crypto.randomUUID(),
-          teacherId,
+          teacherId: db.teachers[0].id,
           academicSessionId: db.sessionId,
           sessionId: db.sessionId,
           date,

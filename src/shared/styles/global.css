@@ -246,6 +246,18 @@ input[type="date"]::-webkit-date-and-time-value {
   border-radius: 10px;
   flex-shrink: 0;
 }
+.glyph,
+.glyph.blue,
+.glyph.teal,
+.glyph.violet,
+.glyph.amber,
+.glyph.rose,
+.glyph.green,
+.glyph.red,
+.glyph.neutral {
+  background: #eaf1ff;
+  color: #285291;
+}
 .blue {
   background: #eaf1ff;
   color: #315fba;
@@ -1476,6 +1488,9 @@ select {
   transition: transform 0.18s;
 }
 .switch[aria-checked="true"] {
+  background: #285291;
+}
+[data-theme="dark"] .switch[aria-checked="true"] {
   background: var(--primary);
 }
 .switch[aria-checked="true"] i {
@@ -1864,6 +1879,18 @@ select {
 [data-theme="dark"] .login-eyebrow,
 [data-theme="dark"] .profile-banner small {
   color: #d5e6f8;
+}
+[data-theme="dark"] .glyph,
+[data-theme="dark"] .glyph.blue,
+[data-theme="dark"] .glyph.teal,
+[data-theme="dark"] .glyph.violet,
+[data-theme="dark"] .glyph.amber,
+[data-theme="dark"] .glyph.rose,
+[data-theme="dark"] .glyph.green,
+[data-theme="dark"] .glyph.red,
+[data-theme="dark"] .glyph.neutral {
+  background: var(--soft);
+  color: #82b2fc;
 }
 @media (min-width: 1650px) {
   :root {

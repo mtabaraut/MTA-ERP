@@ -156,9 +156,9 @@ export function SelectInput({ label, value, onChange, options, ...props }) {
 
 export const FilterDropdown = SelectInput;
 
-export function FormInput({ label, ...props }) {
+export function FormInput({ label, wide, ...props }) {
   return (
-    <Field label={label}>
+    <Field label={label} wide={wide}>
       <input {...props} />
     </Field>
   );

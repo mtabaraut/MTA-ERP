@@ -1,7 +1,6 @@
 import { change, logActivity } from "./store.js";
 import { isDate } from "../../shared/utils/dates.js";
 import { getAuthorisedGuardians } from "./communicationService.js";
-import { teacherId } from "../data/seed.js";
 
 export const meetingService = {
   createMeeting({
@@ -26,7 +25,7 @@ export const meetingService = {
 
       const record = {
         id: "ptm-" + crypto.randomUUID(),
-        teacherId,
+        teacherId: db.teachers[0].id,
         academicSessionId: db.sessionId,
         sessionId: db.sessionId,
         studentId: guardian.studentId,

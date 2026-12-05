@@ -53,7 +53,7 @@ import {
 } from "../services/homeworkService.js";
 
 export function AssignmentCard({ h, db }) {
-  const c = classInfo(db, h.classId),
+  const c = classInfo(db, h.classId, h.subjectId),
     total = roster(db, h.classId).length,
     n = submitted(db, h.id);
   return (
@@ -192,8 +192,8 @@ export function HomeworkForm() {
         ? { ...old }
         : {
             title: "",
-            classId: db.classes[0].id,
-            subjectId: classInfo(db, db.classes[0].id).subject.id,
+            classId: db.classes[0]?.id,
+            subjectId: classInfo(db, db.classes[0]?.id)?.subject?.id,
             description: "",
             instructions: "",
             assigned: today(),
@@ -205,6 +205,7 @@ export function HomeworkForm() {
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const field = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  if (!db.classes.length) return <><PageHeader title="Create homework"/><EmptyState title="No assigned classes" detail="Homework becomes available when a class and subject are allocated." /></>;
   if (id && (!old || old.state === "Archived"))
     return (
       <EmptyState
@@ -269,7 +270,7 @@ export function HomeworkForm() {
               value={form.subjectId}
               onChange={(v) => field("subjectId", v)}
               options={[
-                [form.subjectId, classInfo(db, form.classId).subject.name],
+                ...db.teacherAssignments.filter(a=>a.classId===form.classId).map(a=>[a.subjectId, db.subjects.find(s=>s.id===a.subjectId)?.name]),
               ]}
             />
           </Field>
@@ -383,7 +384,7 @@ export function HomeworkDetails() {
         detail="Choose another assignment from Homework."
       />
     );
-  const c = classInfo(db, h.classId),
+  const c = classInfo(db, h.classId, h.subjectId),
     people = roster(db, h.classId),
     results = people.filter((s) =>
       s.name.toLowerCase().includes(q.toLowerCase()),

@@ -1,3 +1,4 @@
+import {getStorageItem,setStorageItem} from "../utils/storage.js";
 import { createContext, useContext, useEffect, useState } from "react";
 import { STORAGE_KEYS } from "../constants/storageKeys.js";
 
@@ -14,7 +15,7 @@ function resolveSystemTheme() {
 
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(
-    () => localStorage.getItem(STORAGE_KEYS.THEME) || "light",
+    () => getStorageItem(STORAGE_KEYS.THEME) || "light",
   );
   const [systemTheme, setSystemTheme] = useState(() => resolveSystemTheme());
 
@@ -38,7 +39,7 @@ export function ThemeProvider({ children }) {
 
   useEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme;
-    localStorage.setItem(STORAGE_KEYS.THEME, theme);
+    setStorageItem(STORAGE_KEYS.THEME, theme);
   }, [theme, resolvedTheme]);
 
   return (

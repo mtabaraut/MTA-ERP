@@ -145,7 +145,7 @@ export function ClassCard({ db, c }) {
       <h2>
         {c.name} <span>· Section {c.section}</span>
       </h2>
-      <p>{c.subject.name}</p>
+      <p>{c.subjectNames}</p>
       <div className="class-meta">
         <span>
           <Users size={15} />
@@ -187,7 +187,7 @@ export default function Classes() {
       (c) =>
         (!section || c.section === section) &&
         (!subject || c.subject.id === subject) &&
-        [c.label, c.subject.name]
+        [c.label, c.subjectNames]
           .join(" ")
           .toLowerCase()
           .includes(q.toLowerCase()),
@@ -286,7 +286,7 @@ export function ClassDetails() {
       <PageHeader
         title={c.name + " · Section " + c.section}
         subtitle={
-          c.subject.name +
+          c.subjectNames +
           " · " +
           (c.assignment.classTeacher ? "Class teacher" : "Subject teacher")
         }
@@ -299,8 +299,8 @@ export function ClassDetails() {
       <div className="info-strip">
         {[
           [Users, people.length + " students"],
-          [MapPin, c.room],
-          [BookOpen, c.subject.name],
+          [MapPin, c.room || "Room unassigned"],
+          [BookOpen, c.subjectNames],
           [ClipboardCheck, pct(attendanceStats(db, classId)) + " attendance"],
         ].map(([Icon, v]) => (
           <div key={v}>

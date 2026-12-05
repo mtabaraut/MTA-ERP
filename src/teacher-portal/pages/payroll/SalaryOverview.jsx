@@ -100,9 +100,8 @@ export default function SalaryOverview() {
 
       <div className="callout actions between">
         <span>
-          <LockKeyhole size={16} /> <strong>Restricted & Synthetic:</strong>{" "}
-          Payroll calculations belong to Administration. Sample records shown
-          here are not stored in browser localStorage.
+          <LockKeyhole size={16} /> <strong>Demonstration payslips.</strong>{" "}
+          Administration publishes these synthetic salary records to your workspace.
         </span>
         {latest && (
           <Link className="text-btn" to={`/teacher/salary/${latest.id}`}>

@@ -9,7 +9,7 @@ import {
   MapPin,
   BookOpen,
 } from "lucide-react";
-import { authService } from "../../shared/services/authService.js";
+import { authService, homeFor } from "../../shared/services/authService.js";
 import {
   Brand,
   ThemeToggle,
@@ -21,10 +21,10 @@ import {
 import { ASSETS } from "../../assets/index.js";
 import { PortalSwitcher } from "../../shared/components/PortalSwitcher.jsx";
 import { demoIdentity } from "../data/seed.js";
-import { useTeacherPortal } from "../hooks/useTeacherPortal.js";
+import { useAuth } from "../../shared/context/AuthContext.jsx";
 
-export default function Login() {
-  const { auth, setAuth } = useTeacherPortal(),
+export default function Login({role="teacher"}) {
+  const { auth, setAuth, session } = useAuth(),
     loc = useLocation(),
     [id, setId] = useState(""),
     [pw, setPw] = useState(""),
@@ -34,14 +34,15 @@ export default function Login() {
     [error, setError] = useState(""),
     [forgot, setForgot] = useState(false);
 
+  const isAdmin=role==="admin";
   if (auth)
-    return <Navigate to={loc.state?.from || "/teacher/dashboard"} replace />;
+    return <Navigate to={loc.state?.from?.startsWith("/"+session.role+"/") ? loc.state.from : homeFor(session)} replace />;
 
   async function login(demo) {
     setBusy(true);
     setError("");
     try {
-      await authService.login(id, pw, remember, demo);
+      await authService.login(demo && isAdmin?"admin":id, demo && isAdmin?"AdminDemo1":pw, remember, demo && !isAdmin);
       setAuth(true);
     } catch (e) {
       setError(e.message);
@@ -56,15 +57,15 @@ export default function Login() {
         <Brand />
         <div className="login-intro">
           <div className="login-eyebrow">
-            <i /> TEACHER PORTAL
+            <i /> {isAdmin?"SUPER ADMIN":"TEACHER"} PORTAL
           </div>
           <h1>
-            Your teaching
+            {isAdmin?"School operations":"Your teaching"}
             <br />
             workspace<span>.</span>
           </h1>
           <p>
-            Classes, attendance and assignments,
+            {isAdmin?"Manage people, academics and approvals,":"Classes, attendance and assignments,"}
             <br className="desktop-only" /> together in one place.
           </p>
         </div>
@@ -91,14 +92,14 @@ export default function Login() {
             <BookOpen size={24} />
           </span>
           <h2>Welcome back</h2>
-          <p>Sign in to your teacher workspace.</p>
+          <p>{isAdmin?"Sign in to your Super Admin workspace.":"Sign in with your school demo account."}</p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               login(false);
             }}
           >
-            <Field label="Email or employee ID">
+            <Field label={isAdmin?"Login ID":"Email or employee ID"}>
               <span className="input-icon">
                 <Mail size={17} />
                 <input
@@ -169,11 +170,11 @@ export default function Login() {
             Open demo dashboard
           </Button>
           <small className="demo-note">
-            Demo sign-in uses sample records saved in this browser.
+            Prototype authentication · Synthetic records saved in this browser.
           </small>
         </div>
         <div className="login-footer">
-          Mother Teresa Academy <span>Teacher workspace</span>
+          Mother Teresa Academy <span>{isAdmin?"Administration":"Teacher workspace"}</span>
         </div>
       </section>
       {forgot && (
@@ -183,9 +184,9 @@ export default function Login() {
             Authentication is connected.
           </p>
           <div className="callout">
-            Demo employee ID <b>{demoIdentity.employeeId}</b>
+            Demo employee ID <b>{isAdmin?"admin":demoIdentity.employeeId}</b>
             <br />
-            Demo password <b>{demoIdentity.password}</b>
+            Demo password <b>{isAdmin?"AdminDemo1":demoIdentity.password}</b>
           </div>
           <Button onClick={() => setForgot(false)}>Back to sign in</Button>
         </Modal>

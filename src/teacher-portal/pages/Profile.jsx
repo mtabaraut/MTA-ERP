@@ -1,3 +1,4 @@
+import {PasswordForm} from "../../shared/components/PasswordForm.jsx";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -336,14 +337,7 @@ export function Settings() {
 
       {params.has("password") && (
         <Modal title="Change password" onClose={() => setParams({})}>
-          <p>
-            This workspace uses a shared demo password. Personal password
-            changes and email recovery will be enabled when the school connects
-            Firebase Authentication.
-          </p>
-          <Button kind="primary" onClick={() => setParams({})}>
-            Got it
-          </Button>
+          <PasswordForm onDone={()=>setParams({})}/>
         </Modal>
       )}
     </>

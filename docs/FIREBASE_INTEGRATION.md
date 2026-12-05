@@ -1,4 +1,4 @@
-# Firebase Integration Readiness Guide — MTA-ERP Teacher Portal
+# Firebase Integration Readiness Guide — MTA-ERP
 
 > **Status:** Firebase is **not connected** yet. The application runs completely offline using synthetic mock services and `localStorage` without any Firebase credentials or SDK initialization.
 
@@ -11,7 +11,7 @@ All four portals (`teacher-portal`, `student-portal`, `admin-portal`, `clerk-por
 - [`src/config/firebase/config.js`](../src/config/firebase/config.js) — validates `VITE_FIREBASE_*` environment variables and exports canonical `FIRESTORE_COLLECTIONS`.
 - [`src/config/firebase/index.js`](../src/config/firebase/index.js) — exposes `getFirebaseStatus()` without calling `initializeApp` until credentials and the `firebase` SDK are installed.
 
-### Required Environment Variables (`.env.local`)
+### Environment variables for a future Firebase adapter
 
 ```env
 VITE_FIREBASE_API_KEY=
@@ -103,3 +103,13 @@ Do **not** rely solely on client-side code for:
 3. Implement `firebase/` adapter modules implementing the exact async signatures of the existing `src/teacher-portal/services/*.js` files.
 4. Preserve historical records by keying documents by `academicSessionId` instead of overwriting prior sessions.
 5. Test all allow/deny paths using the **Firebase Emulator Suite** before enabling production school data.
+
+## Super Admin production handoff
+
+Provision the first administrator through a trusted server-side bootstrap operation with a documented operator and school scope. Authorised backend handlers should create each teacher, clerk or student identity, link its profile, assign approved claims and handle password resets and disabling. Reconcile partially completed account creation with an idempotency key. Keep Admin SDK credentials in the deployment's server identity or secret manager. [Firebase Admin user management](https://firebase.google.com/docs/auth/admin/manage-users)
+
+Verify the caller's ID token, account status, school membership and permissions on every sensitive operation. Use coarse custom claims for roles and backend records for frequently changing teaching allocations. Record an explicit, expiring delegated session when an administrator opens a teacher workspace. Each write should check the real administrator, selected teacher, mode, entity and allocation. [Firebase custom claims and access control](https://firebase.google.com/docs/auth/admin/custom-claims)
+
+Implement attendance corrections, mark revisions, payroll publication and approval decisions as transactions. Validate the prior workflow state, write server timestamps, preserve the prior values and append a server-owned audit event. Restrict audit alteration using backend IAM and retention policies. Verify upload metadata and document access before issuing short-lived access to sensitive files. Send FCM notifications from the backend after a successful commit.
+
+Define backup retention, export recovery procedures and operator access before importing school records. Schedule Firestore backups and rehearse a restore into an isolated database. Verify profile, enrolment, allocation and approval relationships after recovery. [Firestore backup and restore](https://firebase.google.com/docs/firestore/backups)

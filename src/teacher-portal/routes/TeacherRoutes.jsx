@@ -4,6 +4,7 @@ import { Skeleton, PageHeader } from "../../shared/components/ui/index.jsx";
 import { ProtectedRoute } from "../layouts/TeacherLayout.jsx";
 
 const Login = lazy(() => import("../pages/Login.jsx"));
+const LessonPlans=lazy(()=>import("../pages/LessonPlans.jsx"));
 const Dashboard = lazy(() => import("../pages/Dashboard.jsx"));
 const Classes = lazy(() => import("../pages/Classes.jsx"));
 const Attendance = lazy(() => import("../pages/Attendance.jsx"));
@@ -120,6 +121,7 @@ export default function TeacherRoutes() {
           <Route path="notifications" element={<Notices />} />
 
           {/* Phase 3 Modules */}
+          <Route path="lesson-plans" element={<LessonPlans/>}/>
           <Route path="tasks" element={<TasksOverview />} />
           <Route path="tasks/create" element={<CustomTaskForm key="new" />} />
           <Route

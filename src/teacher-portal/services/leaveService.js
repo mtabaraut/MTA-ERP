@@ -1,7 +1,6 @@
 import { change, logActivity } from "./store.js";
-import { dayOffset, isDate, weekday } from "../../shared/utils/dates.js";
+import { dayOffset, isDate, weekday, schoolWorkingDay } from "../../shared/utils/dates.js";
 import { classInfo } from "../utils/records.js";
-import { teacherId } from "../data/seed.js";
 
 const ACTIVE_LEAVE_STATES = [
   "Submitted",
@@ -12,24 +11,19 @@ const ACTIVE_LEAVE_STATES = [
 
 export function calculateRequestedDays(db, { startDate, endDate, halfDay }) {
   if (!isDate(startDate) || !isDate(endDate)) return 0;
-  if (endDate < startDate) return -1;
+  if (endDate < startDate || endDate > dayOffset(89,startDate)) return -1;
 
-  const holidayDates = new Set(
-    (db.academicEvents || [])
-      .filter((e) => e.category === "Holidays")
-      .map((e) => e.date),
-  );
 
   if (halfDay) {
     if (startDate !== endDate) return -2;
-    if (weekday(startDate) === 0 || holidayDates.has(startDate)) return 0;
+    if (!schoolWorkingDay(db,startDate)) return 0;
     return 0.5;
   }
 
   let count = 0;
   let cursor = startDate;
   for (let i = 0; i < 90 && cursor <= endDate; i++) {
-    if (weekday(cursor) !== 0 && !holidayDates.has(cursor)) {
+    if (schoolWorkingDay(db,cursor)) {
       count += 1;
     }
     cursor = dayOffset(1, cursor);
@@ -39,16 +33,11 @@ export function calculateRequestedDays(db, { startDate, endDate, halfDay }) {
 
 export function findAffectedPeriods(db, startDate, endDate) {
   if (!isDate(startDate) || !isDate(endDate) || endDate < startDate) return [];
-  const holidayDates = new Set(
-    (db.academicEvents || [])
-      .filter((e) => e.category === "Holidays")
-      .map((e) => e.date),
-  );
   const affected = [];
   let cursor = startDate;
   for (let i = 0; i < 30 && cursor <= endDate; i++) {
     const dow = weekday(cursor);
-    if (dow !== 0 && !holidayDates.has(cursor)) {
+    if (schoolWorkingDay(db,cursor)) {
       const periods = (db.timetables || []).filter(
         (p) => p.day === dow && p.classId,
       );
@@ -168,7 +157,7 @@ export const leaveService = {
       const now = new Date().toISOString();
       const record = {
         id: old?.id || "leave-" + crypto.randomUUID(),
-        teacherId,
+        teacherId: db.teachers[0].id,
         academicSessionId: db.sessionId,
         sessionId: db.sessionId,
         leaveTypeId: leaveType.id,

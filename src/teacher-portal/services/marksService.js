@@ -6,7 +6,6 @@ import {
   resolveGradingScheme,
   validateComponentScore,
 } from "../utils/gradingUtils.js";
-import { teacherId } from "../data/seed.js";
 
 const WRITABLE_SUBMISSION_STATES = ["Draft", "Correction Requested"];
 
@@ -32,7 +31,7 @@ export const marksService = {
       const now = new Date().toISOString();
 
       const updated = (db.studentMarks || []).filter(
-        (m) => m.examId !== examId,
+        (m) => m.examId !== examId || !allowedIds.has(m.studentId),
       );
 
       for (const student of students) {
@@ -76,7 +75,7 @@ export const marksService = {
             subjectId: exam.subjectId,
             academicSessionId: exam.academicSessionId || db.sessionId,
             sessionId: exam.sessionId || db.sessionId,
-            teacherId,
+            teacherId: db.teachers[0].id,
             examStatus,
             scores: cleanScores,
             remarks: (input.remarks || "").trim(),
@@ -98,7 +97,7 @@ export const marksService = {
             sessionId: db.sessionId,
             classId: exam.classId,
             subjectId: exam.subjectId,
-            teacherId,
+            teacherId: db.teachers[0].id,
             status: "Draft",
             submittedAt: null,
             reviewedBy: "",
@@ -172,7 +171,7 @@ export const marksService = {
           subjectId: exam.subjectId,
           academicSessionId: exam.academicSessionId || db.sessionId,
           sessionId: exam.sessionId || db.sessionId,
-          teacherId,
+          teacherId: db.teachers[0].id,
           examStatus,
           scores: cleanScores,
           remarks: (input.remarks || "").trim(),
@@ -192,7 +191,7 @@ export const marksService = {
       }
 
       db.studentMarks = [
-        ...(db.studentMarks || []).filter((m) => m.examId !== examId),
+        ...(db.studentMarks || []).filter((m) => m.examId !== examId || !students.some(s=>s.id===m.studentId)),
         ...newRecords,
       ];
 
@@ -210,7 +209,7 @@ export const marksService = {
             sessionId: db.sessionId,
             classId: exam.classId,
             subjectId: exam.subjectId,
-            teacherId,
+            teacherId: db.teachers[0].id,
             status: "Submitted",
             submittedAt: now,
             reviewedBy: "",
@@ -247,7 +246,7 @@ export const marksService = {
         subjectId: exam.subjectId,
         academicSessionId: db.sessionId,
         sessionId: db.sessionId,
-        teacherId,
+        teacherId: db.teachers[0].id,
         existingMarks: existing?.scores || {},
         existingStatus: existing?.examStatus || "Not Entered",
         proposedCorrection: proposedCorrection.trim(),

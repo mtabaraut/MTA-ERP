@@ -44,13 +44,13 @@ export default function Timetable() {
         ? "Substitute"
         : null;
   function entry(p) {
-    const c = classInfo(db, p.classId);
+    const c = classInfo(db, p.classId, p.subjectId);
     return (
       <>
         <strong>{c?.subject.name || p.label}</strong>
         {c && (
           <small>
-            {c.label} · {c.room}
+            {c.label} · {p.room||c.room}
           </small>
         )}
         {tag(p) && <StatusBadge tone="blue">{tag(p)}</StatusBadge>}
@@ -107,7 +107,7 @@ export default function Timetable() {
           >
             {daily.length ? (
               daily.map((p) => {
-                const c = classInfo(db, p.classId),
+                const c = classInfo(db, p.classId, p.subjectId),
                   Icon = c ? BookOpen : p.kind === "Break" ? Coffee : Clock3;
                 return (
                   <div
@@ -127,7 +127,7 @@ export default function Timetable() {
                       {c && (
                         <small>
                           <MapPin size={12} />
-                          {c.label} · {c.room}
+                          {c.label} · {p.room||c.room}
                         </small>
                       )}
                     </div>
@@ -163,15 +163,15 @@ export default function Timetable() {
                 </tr>
               </thead>
               <tbody>
-                {schedule(db, 1).map((slot, i) => (
+                {[...new Map(db.timetables.map(p=>[p.start,p])).values()].sort((a,b)=>a.start.localeCompare(b.start)).map((slot) => (
                   <tr key={slot.id}>
                     <th>
                       {slot.start}
                       <small>{slot.end}</small>
                     </th>
                     {schoolDays.map((d) => {
-                      const p = schedule(db, d)[i],
-                        c = classInfo(db, p?.classId);
+                      const p = schedule(db, d).find(period=>period.start===slot.start),
+                        c = classInfo(db, p?.classId, p?.subjectId);
                       return (
                         <td key={d} className={d === weekday() ? "today" : ""}>
                           {p ? (

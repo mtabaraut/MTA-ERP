@@ -1,6 +1,5 @@
 import { change, logActivity } from "./store.js";
 import { isDate, today } from "../../shared/utils/dates.js";
-import { teacherId } from "../data/seed.js";
 
 const TEACHER_EDITABLE_STATUSES = ["Pending", "In Progress", "Rejected"];
 export const TASK_PRIORITIES = ["Urgent", "High", "Medium", "Low"];
@@ -61,7 +60,7 @@ export const taskService = {
         id: taskId,
         academicSessionId: db.sessionId,
         sessionId: db.sessionId,
-        teacherId,
+        teacherId: db.teachers[0].id,
         isCustom: true,
         ...clean,
         assignedBy: `${teacherName} (Self-created)`,
@@ -288,7 +287,7 @@ export const taskService = {
         {
           id: crypto.randomUUID(),
           taskId,
-          teacherId,
+          teacherId: db.teachers[0].id,
           academicSessionId: db.sessionId,
           completionNotes: task.completionNotes,
           attachments: task.evidenceAttachments,

@@ -7,7 +7,7 @@ export const examinationService = {
     return (db.examinations || [])
       .filter((exam) => assignedClassIds.has(exam.classId))
       .map((exam) => {
-        const cls = classInfo(db, exam.classId);
+        const cls = classInfo(db, exam.classId, exam.subjectId);
         const components = (db.assessmentComponents || [])
           .filter((c) => c.examId === exam.id)
           .sort((a, b) => a.order - b.order);

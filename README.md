@@ -1,32 +1,45 @@
-# Mother Teresa Academy · School ERP (Teacher Portal Phases 1–3)
+# Mother Teresa Academy · School ERP
 
-A responsive, multi-portal React + Vite School ERP workspace for **Mother Teresa Academy, Baraut**. The repository is structured into four portal namespaces (`teacher-portal`, `student-portal`, `admin-portal`, `clerk-portal`) sharing a unified design system, routing shell, and central Firebase readiness configuration.
-
-At this stage, **Teacher Portal Phases 1, 2, and 3** are fully implemented as a frontend prototype backed by synthetic mock services and `localStorage`. The Student, Admin, and Clerk portals are scaffolded with entry points and Coming Soon views for future phases.
+The Super Admin and Teacher portals share one versioned school database in this React and Vite application. Clerk and Student accounts can sign in to their portal placeholders. This local prototype uses synthetic records and browser storage.
 
 ## Run locally
 
-Use Node.js 22.12 or newer and npm:
+Use Node.js 22.12 or newer.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite, click **Open demo dashboard**, or sign in with the synthetic demo account:
+Open the Vite address printed in the terminal. Add the sign-in path for the portal you want.
 
-| Sign-in field | Demo value |
-| --- | --- |
-| Employee ID | `MTA-014` |
-| Email | `meera@academy.example` |
-| Password | `TeacherDemo1` |
+| Workspace | Sign-in path | Demo login ID | Demo password |
+| --- | --- | --- | --- |
+| Super Admin | `/admin/login` | `admin` | `AdminDemo1` |
+| Seeded teacher | `/teacher/login` | `MTA-014` or `meera@academy.example` | `TeacherDemo1` |
+| Registered teacher, clerk or student | `/teacher/login` | ID from the registration dialog | Temporary password shown at creation |
 
-To build and preview the production bundle:
+**Open demo dashboard** opens the seeded account for the selected login page. A newly registered user should enter their credentials and choose **Sign in**. Role routing opens their own workspace. **Remember me** retains the session across browser restarts. Leave it unchecked when testing another account in a separate tab.
 
-```sh
-npm run build
-npm run preview
-```
+## Try the connected workflow
+
+1. Sign in as Super Admin. Under **Teachers**, choose **Add teacher**, complete registration and copy the credentials from the confirmation dialog.
+2. In **Academic management**, choose a session, section, class and subject. The seeded current session already includes Class IX, section A and Mathematics. Class records represent a particular session and section.
+3. Open **Teacher allocation → Assign teacher**. Select the teacher, class and subject. Registration also supports an initial allocation.
+4. Choose **Students → Register student**, select the same class and complete the review. The student account and enrolment are created together.
+5. Open **Portal access**, select the teacher and choose **Preview Mode** to inspect the roster. **Administrative Mode** records actions on behalf of the teacher. Both banner exit controls restore the administrator workspace.
+6. Sign out and sign in as the registered teacher. Open **My classes** or **Student attendance** to see the student. Submit attendance, a lesson plan, marks, a task or a leave application. Return to Admin to inspect the register or review the submission in **Approval centre**.
+7. Reopen the teacher workspace to see the decision or correction. A deactivated account loses access while its school records remain available.
+
+The admin navigation also includes syllabus chapters and topics, timetable publishing, homework, staff attendance, leave entitlements, payroll, notices, reporting and audit history. Search in the header opens modules or individual records. Report exports use the active filters.
+
+## Data and deployment
+
+The application runs locally without Firebase credentials. Demo passwords use per-account PBKDF2 verifiers. The local database and audit history are editable by anyone who controls the browser profile. Use synthetic data only.
+
+- [Shared data model and integration guide](docs/SHARED_WORKSPACE.md)
+- [Firebase production requirements](docs/FIREBASE_INTEGRATION.md)
+- [Implementation inventory and verification](docs/ADMIN_VERIFICATION.md)
 
 ## Implemented Teacher Portal Modules
 
@@ -51,7 +64,7 @@ npm run preview
 - **Staff Attendance (`/teacher/my-attendance`, `/teacher/my-attendance/history`, `/teacher/my-attendance/corrections`)**: Demo local check-in/check-out with working duration, late/early flags, monthly logs, and correction requests.
 - **Staff Leave Management (`/teacher/leave`, `/teacher/leave/apply`, `/teacher/leave/:applicationId`)**: Configurable leave policies/balances, weekend/holiday-aware working day calculation, overlap protection, timetable affected-period handover notes, draft/withdraw/cancellation workflows, and calendar sync for approved leave.
 - **Parent Communication (`/teacher/communication`, `/teacher/communication/:conversationId`, `/teacher/communication/meetings`)**: Simulated school-channel inbox restricted to authorised guardians of assigned students, editable message templates, drafts, attachments, archiving, and PTM meeting notes/follow-ups.
-- **Salary & Payslips (`/teacher/salary`, `/teacher/salary/:payslipId`)**: Read-only synthetic payroll history (not persisted to `localStorage`), printable payslip sheet, and downloadable watermarked sample PDF generation.
+- **Salary & Payslips (`/teacher/salary`, `/teacher/salary/:payslipId`)**: Published synthetic payroll history from the shared workspace, printable payslip sheet, and downloadable watermarked sample PDF generation.
 - **Teacher Reports (`/teacher/reports`, `/teacher/reports/:reportType`)**: Academic, administrative, and professional overview reports with Recharts visualizations, filters, print view, CSV export, and PDF download.
 
 ## Architecture & Future Firebase Integration
@@ -71,4 +84,5 @@ With the local preview or dev server running:
 
 ```sh
 npm run test:browser
+npm run test:admin-browser
 ```

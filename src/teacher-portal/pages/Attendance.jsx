@@ -101,6 +101,8 @@ function Register({ classId, date }) {
           )}
         </div>
       )}
+      {rec?.reviewRemarks && <p className="callout">Administrative correction · {rec.reviewRemarks}</p>}
+      {requests.filter(r=>r.reviewRemarks).map(r=><p className="callout" key={r.id}>{r.status} · {r.reviewRemarks}</p>)}
       {approved && (
         <div className="callout">
           Correction approved. Update the register and submit your changes.
@@ -403,7 +405,7 @@ export default function Attendance() {
     ) ||
     db.classes[0];
   const paramDate = params.get("date");
-  const [classId, setClass] = useState(initial.id),
+  const [classId, setClass] = useState(initial?.id || ""),
     [date, setDate] = useState(
       paramDate && isDate(paramDate) && paramDate <= today()
         ? paramDate
@@ -421,6 +423,7 @@ export default function Attendance() {
     }
   }, [params, db.classes]);
 
+  if (!initial) return <><PageHeader title="Student attendance"/><EmptyState title="No assigned classes" detail="A class allocation enables attendance marking." /></>;
   return (
     <>
       <PageHeader

@@ -1,7 +1,6 @@
 import { change, logActivity } from "./store.js";
 import { isDate, today } from "../../shared/utils/dates.js";
 import { roster, classInfo, statuses } from "../utils/records.js";
-import { teacherId } from "../data/seed.js";
 
 export const attendanceService = {
   save(classId, date, marks, submit) {
@@ -30,9 +29,9 @@ export const attendanceService = {
         id,
         classId,
         date,
-        teacherId,
+        teacherId: db.teachers[0].id,
         sessionId: db.sessionId,
-        marks: clean,
+        marks: {...(previous?.marks||{}),...clean},
         status: submit ? "Submitted" : "Draft",
       };
       db.attendance = db.attendance.filter((r) => r.id !== id).concat(record);
@@ -65,7 +64,7 @@ export const attendanceService = {
         recordId,
         reason: reason.trim(),
         status: "Pending",
-        teacherId,
+        teacherId: db.teachers[0].id,
         sessionId: db.sessionId,
         date: today(),
       });

@@ -1,31 +1,31 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { STORAGE_KEYS } from "../constants/storageKeys.js";
-import { authService } from "../services/authService.js";
-
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import { authService, subscribeSession } from "../services/authService.js";
 const AuthContext = createContext(null);
-
 export const useAuth = () => useContext(AuthContext);
-
 export function AuthProvider({ children }) {
-  const [auth, setAuth] = useState(() => authService.current());
-
-  useEffect(() => {
-    const sync = (e) => {
-      if (e.key === STORAGE_KEYS.DEMO_SESSION) setAuth(authService.current());
-    };
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+  const [session, setSession] = useState(() => authService.getSession());
+  const refresh = useCallback(() => {
+    const next = authService.getSession();
+    setSession((old) =>
+      JSON.stringify(next) === JSON.stringify(old) ? old : next,
+    );
   }, []);
-
-  const logout = useCallback(() => {
-    authService.logout();
-    setAuth(false);
-  }, []);
-
-  const session = auth ? authService.getSession() : null;
-
+  useEffect(() => subscribeSession(refresh), [refresh]);
   return (
-    <AuthContext.Provider value={{ auth, setAuth, session, logout }}>
+    <AuthContext.Provider
+      value={{
+        auth: Boolean(session),
+        session,
+        setAuth: refresh,
+        logout: () => authService.logout(),
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

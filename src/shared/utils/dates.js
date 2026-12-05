@@ -80,3 +80,47 @@ export function monthDaysGrid(ym) {
     return { date, inMonth: date.startsWith(ym) };
   });
 }
+
+// Weekday names are accepted as a range or comma-separated list in school settings.
+export function parseWorkingDays(value) {
+  if (Array.isArray(value))
+    return [...new Set(value.map(Number))].filter(
+      (n) => Number.isInteger(n) && n >= 0 && n <= 6,
+    );
+  const names = days.map((d) => d.slice(0, 3).toLowerCase());
+  const number = (v) => names.indexOf(v.trim().slice(0, 3).toLowerCase());
+  const range = String(value || "Monday–Saturday").split(/\s*[–—-]\s*/);
+  if (range.length === 2) {
+    const start = number(range[0]),
+      end = number(range[1]);
+    if (start < 0 || end < 0) return [];
+    return Array.from(
+      { length: ((end - start + 7) % 7) + 1 },
+      (_, i) => (start + i) % 7,
+    );
+  }
+  return [...new Set(range[0].split(",").map(number))].filter((n) => n >= 0);
+}
+export function schoolWorkingDay(db, date, sessionId = db.sessionId) {
+  const term = db.academicSessions.find((s) => s.id === sessionId);
+  const working = parseWorkingDays(
+    term?.workingDays ||
+      db.settings?.workingDays ||
+      db.staffAttendancePolicy?.workingDays,
+  );
+  return (
+    working.includes(weekday(date)) &&
+    !(
+      term?.vacationStart &&
+      date >= term.vacationStart &&
+      date <= term.vacationEnd
+    ) &&
+    !db.academicEvents.some(
+      (e) =>
+        e.category === "Holidays" &&
+        e.status !== "Archived" &&
+        (!e.sessionId || e.sessionId === sessionId) &&
+        e.date === date,
+    )
+  );
+}

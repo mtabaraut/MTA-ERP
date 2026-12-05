@@ -1,3 +1,6 @@
+import {getStorageItem,setStorageItem} from "../../shared/utils/storage.js";
+import { useAuth } from "../../shared/context/AuthContext.jsx";
+import { authService,homeFor } from "../../shared/services/authService.js";
 import { useEffect, useState, Suspense } from "react";
 import {
   NavLink,
@@ -56,9 +59,10 @@ function findActiveNav(pathname) {
 }
 
 export function ProtectedRoute() {
-  const { auth } = useTeacherPortal(),
+  const { session } = useAuth(),
     loc = useLocation();
-  return auth ? (
+  if (session && session.role!=="teacher" && !session.actingTeacherId) return <Navigate to={homeFor(session)} replace />;
+  return session ? (
     <TeacherLayout />
   ) : (
     <Navigate
@@ -430,10 +434,12 @@ function Header({ open }) {
 }
 
 export function TeacherLayout() {
+  const {session}=useAuth();
+  const leaveView=()=>{authService.exitContext();window.location.replace("/admin/portal-access");};
   const { db, error, reload } = useTeacherPortal(),
     [overlay, open] = useState(""),
     [compact, setCompact] = useState(
-      () => localStorage.getItem(STORAGE_KEYS.SIDEBAR) === "compact",
+      () => getStorageItem(STORAGE_KEYS.SIDEBAR) === "compact",
     ),
     loc = useLocation(),
     reduced = useReducedMotion();
@@ -465,7 +471,7 @@ export function TeacherLayout() {
         <Sidebar
           collapse={compact}
           toggle={() => {
-            localStorage.setItem(
+            setStorageItem(
               STORAGE_KEYS.SIDEBAR,
               compact ? "full" : "compact",
             );
@@ -475,6 +481,7 @@ export function TeacherLayout() {
       </aside>
       <div className="workspace">
         <Header open={open} />
+        {session.actingTeacherId && <section className="acting-banner"><strong>{session.mode} Mode · {db.teachers[0].name} ({db.teachers[0].employeeId})</strong><span>{session.mode==="Preview"?"Read-only access":"Acting as Super Admin"}</span><button className="btn" onClick={leaveView}>Exit portal view</button><button className="text-btn" onClick={()=>{authService.exitContext();window.location.replace("/admin/dashboard");}}>Return to Admin Portal</button></section>}
         <main id="main" tabIndex={-1}>
           <motion.div
             key={loc.pathname}

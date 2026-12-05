@@ -8,7 +8,6 @@ import {
   evaluateStudentExamMark,
   resolveGradingScheme,
 } from "../utils/gradingUtils.js";
-import { teacherId } from "../data/seed.js";
 
 function studentHomeworkMetrics(db, student) {
   const published = db.homework.filter(
@@ -396,7 +395,7 @@ export const performanceService = {
       const record = {
         id: "tr-" + studentId,
         studentId,
-        teacherId,
+        teacherId: db.teachers[0].id,
         academicSessionId: db.sessionId,
         sessionId: db.sessionId,
         note: (note || "").trim(),

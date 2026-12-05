@@ -163,7 +163,7 @@ export default function LeaveDetails() {
         </Panel>
 
         <Panel title="Affected periods & substitute notes" icon={Clock3}>
-          {app.handoverNotes?.length ? (
+          {app.managementSubstitute&&<p className="callout">Assigned substitute · {app.managementSubstitute}</p>}{app.handoverNotes?.length ? (
             app.handoverNotes.map((h, i) => (
               <div className="mini-row" key={h.key || i}>
                 <span>

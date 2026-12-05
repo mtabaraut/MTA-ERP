@@ -41,3 +41,5 @@
   --shadow: none;
   color-scheme: dark;
 }
+
+.acting-banner{background:#f5ebc9;color:#352c12;padding:10px 18px;display:flex;align-items:center;flex-wrap:wrap;gap:10px}

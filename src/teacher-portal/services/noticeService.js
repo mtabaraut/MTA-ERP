@@ -2,7 +2,6 @@ import { change, logActivity } from "./store.js";
 import { dayOffset, today, weekday } from "../../shared/utils/dates.js";
 import { homeworkStatus } from "../utils/records.js";
 import { topicIsDelayed } from "../utils/syllabusUtils.js";
-import { teacherId } from "../data/seed.js";
 
 /**
  * Computes deterministic derived in-app notifications from current records
@@ -17,10 +16,11 @@ export function buildDerivedNotifications(db) {
   const derived = [];
 
   const add = (id, type, title, body, link, notifDate = date) => {
+    if (db.teacherId && db.teacherId !== "teacher-meera") id = db.teacherId + "-" + id;
     const prev = existingMap.get(id);
     derived.push({
       id,
-      teacherId,
+      teacherId: db.teachers[0].id,
       sessionId: db.sessionId,
       type,
       title,
@@ -118,7 +118,7 @@ export function buildDerivedNotifications(db) {
 
   // Urgent / unacknowledged notices
   (db.notices || [])
-    .filter((n) => n.priority === "Urgent" || n.acknowledgementRequired)
+    .filter((n) => n.status === "Published" || n.priority === "Urgent" || n.acknowledgementRequired)
     .forEach((n) => {
       add(
         `notif-notice-${n.id}`,
@@ -230,7 +230,7 @@ export function buildDerivedNotifications(db) {
   // Merge preserved manual/seed notifications with derived ones without duplicates
   const derivedIds = new Set(derived.map((d) => d.id));
   const preserved = (db.notifications || []).filter(
-    (n) => !derivedIds.has(n.id),
+    (n) => !derivedIds.has(n.id) && !n.id.includes("notif-"),
   );
   return [...derived, ...preserved].sort((a, b) =>
     b.date.localeCompare(a.date),
@@ -253,13 +253,13 @@ export const noticeService = {
       notice.read = true;
       db.noticeAcknowledgements = db.noticeAcknowledgements || [];
       const already = db.noticeAcknowledgements.some(
-        (a) => a.noticeId === noticeId && a.teacherId === teacherId,
+        (a) => a.noticeId === noticeId && a.teacherId === db.teachers[0].id,
       );
       if (!already) {
         db.noticeAcknowledgements.push({
-          id: `ack-${noticeId}-${teacherId}`,
+          id: `ack-${noticeId}-${db.teachers[0].id}`,
           noticeId,
-          teacherId,
+          teacherId: db.teachers[0].id,
           sessionId: db.sessionId,
           acknowledgedAt: new Date().toISOString(),
         });

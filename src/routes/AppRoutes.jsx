@@ -1,3 +1,4 @@
+import {homeFor} from "../shared/services/authService.js";
 import { lazy, Suspense } from "react";
 import {
   Routes,
@@ -21,9 +22,9 @@ const AdminPortal = lazy(() => import("@/admin-portal/AdminPortal.jsx"));
 const ClerkPortal = lazy(() => import("@/clerk-portal/ClerkPortal.jsx"));
 
 function RootRedirect() {
-  const { auth } = useAuth();
+  const { session } = useAuth();
   return (
-    <Navigate to={auth ? "/teacher/dashboard" : "/teacher/login"} replace />
+    <Navigate to={homeFor(session)} replace />
   );
 }
 

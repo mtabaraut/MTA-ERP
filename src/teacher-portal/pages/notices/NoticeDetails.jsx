@@ -1,3 +1,4 @@
+import {useAuth} from "../../../shared/context/AuthContext.jsx";
 import { useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -17,15 +18,15 @@ import {
 import { displayDate } from "../../../shared/utils/dates.js";
 import { useTeacherPortal } from "../../hooks/useTeacherPortal.js";
 import { noticeService } from "../../services/noticeService.js";
-import { teacherId } from "../../data/seed.js";
 
 export default function NoticeDetails() {
+  const {session}=useAuth();
   const { db, run } = useTeacherPortal();
   const { noticeId } = useParams();
   const notice = (db.notices || []).find((n) => n.id === noticeId);
 
   useEffect(() => {
-    if (notice && !notice.read) {
+    if (session.mode!=="Preview" && notice && !notice.read) {
       run(noticeService.markRead(notice.id, true));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -46,7 +47,7 @@ export default function NoticeDetails() {
   }
 
   const ack = (db.noticeAcknowledgements || []).find(
-    (a) => a.noticeId === notice.id && a.teacherId === teacherId,
+    (a) => a.noticeId === notice.id && a.teacherId === db.teachers[0].id,
   );
 
   return (

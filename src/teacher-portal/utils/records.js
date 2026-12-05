@@ -2,17 +2,19 @@ import { today, weekday, dayOffset, schoolTime } from "../../shared/utils/dates.
 
 export const roster = (db, id) => db.students.filter((s) => s.classId === id);
 
-export function classInfo(db, id) {
+export function classInfo(db, id, subjectId) {
   const c = db.classes.find((x) => x.id === id);
   if (!c) return null;
-  const assignment = db.teacherAssignments.find((x) => x.classId === id);
-  const section = db.sections.find((x) => x.id === c.sectionId).name;
+  const assignments=db.teacherAssignments.filter(x=>x.classId===id);
+  const assignment=assignments.find(a=>a.subjectId===subjectId)||assignments[0];
+  const section = db.sections.find((x) => x.id === c.sectionId)?.name || "";
   return {
     ...c,
     section,
     label: c.name + " · " + section,
-    assignment,
-    subject: db.subjects.find((x) => x.id === assignment.subjectId),
+    assignment:assignment?{...assignment,classTeacher:assignments.some(a=>a.classTeacher)}:null,
+    subjectNames:[...new Set(assignments.map(a=>db.subjects.find(s=>s.id===a.subjectId)?.name).filter(Boolean))].join(", "),
+    subject: db.subjects.find((x) => x.id === assignment?.subjectId),
   };
 }
 
@@ -55,7 +57,7 @@ export function attendanceStats(db, classId, studentId, month = "") {
 export const pct = (value) => (value == null ? "—" : value + "%");
 export const lessons = (periods) => periods.filter((p) => p.classId);
 export const schedule = (db, day = weekday()) =>
-  db.timetables.filter((p) => p.day === day);
+  db.timetables.filter((p) => p.day === day).sort((a,b)=>a.start.localeCompare(b.start));
 
 export function nextPeriod(db) {
   for (let offset = 0; offset < 8; offset++) {

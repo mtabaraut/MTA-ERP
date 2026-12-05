@@ -1,7 +1,7 @@
+import {schoolWorkingDay} from "../../shared/utils/dates.js";
 import { change, logActivity } from "./store.js";
-import { dayOffset, isDate, weekday } from "../../shared/utils/dates.js";
+import { dayOffset, isDate } from "../../shared/utils/dates.js";
 import { classInfo } from "../utils/records.js";
-import { teacherId } from "../data/seed.js";
 
 export const CALENDAR_CATEGORIES = [
   "Examinations",
@@ -156,7 +156,7 @@ export function getCalendarEvents(db) {
       const lt = (db.leaveTypes || []).find((x) => x.id === a.leaveTypeId);
       let cursor = a.startDate;
       for (let i = 0; i < 30 && cursor <= a.endDate; i++) {
-        if (weekday(cursor) !== 0) {
+        if (schoolWorkingDay(db,cursor)) {
           pushUnique({
             id: `cal-leave-${a.id}-${cursor}`,
             title: `${lt?.name || "Leave"}${a.halfDay ? " (Half day)" : ""}`,
@@ -235,7 +235,7 @@ export const calendarService = {
         id: existing?.id || "evt-personal-" + crypto.randomUUID(),
         academicSessionId: db.sessionId,
         sessionId: db.sessionId,
-        ownerTeacherId: teacherId,
+        ownerTeacherId: db.teachers[0].id,
         title: input.title.trim(),
         category: CALENDAR_CATEGORIES.includes(input.category)
           ? input.category

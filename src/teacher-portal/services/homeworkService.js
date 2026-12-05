@@ -1,7 +1,6 @@
 import { change, logActivity } from "./store.js";
 import { classInfo, roster } from "../utils/records.js";
 import { isDate } from "../../shared/utils/dates.js";
-import { teacherId } from "../data/seed.js";
 export { fileMetadata, getPreview } from "../../shared/services/fileService.js";
 
 export const homeworkService = {
@@ -11,7 +10,7 @@ export const homeworkService = {
         c = classInfo(db, input.classId);
       if (
         !c ||
-        c.subject.id !== input.subjectId ||
+        !db.teacherAssignments.some(a=>a.classId===input.classId && a.subjectId===input.subjectId) ||
         !input.title.trim() ||
         !input.description.trim() ||
         !input.instructions.trim()
@@ -45,7 +44,7 @@ export const homeworkService = {
         id: old?.id || crypto.randomUUID(),
         title: input.title.trim(),
         state,
-        teacherId,
+        teacherId: db.teachers[0].id,
         sessionId: db.sessionId,
         updated: new Date().toISOString(),
       };

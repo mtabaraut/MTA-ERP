@@ -30,6 +30,10 @@ export function isFirebaseConfigured() {
 
 export const FIRESTORE_COLLECTIONS = Object.freeze({
   USERS: "users",
+  CLERKS: "clerks",
+  STUDENT_ENROLLMENTS: "studentEnrollments",
+  LESSON_PLANS: "lessonPlans",
+  AUDIT_LOGS: "auditLogs",
   TEACHERS: "teachers",
   STUDENTS: "students",
   CLASSES: "classes",

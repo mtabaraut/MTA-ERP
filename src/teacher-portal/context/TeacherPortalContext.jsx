@@ -16,7 +16,7 @@ export const useTeacherPortal = () => useContext(TeacherPortalContext);
 export const usePortal = useTeacherPortal;
 
 export function TeacherPortalProvider({ children }) {
-  const { auth, setAuth, logout: authLogout } = useAuth();
+  const { auth, session, setAuth, logout: authLogout } = useAuth();
   const { theme, setTheme } = useTheme();
   const { toast, setToast, notify } = useToast();
 
@@ -34,16 +34,17 @@ export function TeacherPortalProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (auth) reload();
-  }, [auth, reload]);
+    if (session?.role==="teacher" || session?.actingTeacherId) reload();
+  }, [session, reload]);
 
   useEffect(() => {
     const sync = (e) => {
-      if (e.key === STORE_KEY && auth) reload();
+      if ((!e.key || e.key === STORE_KEY) && (session?.role==="teacher" || session?.actingTeacherId)) reload();
     };
     window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
-  }, [auth, reload]);
+    window.addEventListener("mta-workspace-change",sync);
+    return () => {window.removeEventListener("storage", sync);window.removeEventListener("mta-workspace-change",sync);};
+  }, [session, reload]);
 
   async function run(operation, message) {
     try {

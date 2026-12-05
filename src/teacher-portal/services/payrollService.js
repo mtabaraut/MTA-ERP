@@ -1,11 +1,6 @@
-import { getMockPayrollRecords } from "../data/mockPayroll.js";
-
 export const payrollService = {
   async listPayslips(db) {
-    const teacher = db?.teachers?.[0];
-    if (!teacher) return [];
-    const sessionName = db?.academicSessions?.[0]?.name || "";
-    return getMockPayrollRecords(teacher, sessionName);
+    return [...(db?.payrollRecords || [])].sort((a,b)=>b.monthKey.localeCompare(a.monthKey));
   },
 
   async getPayslip(db, payslipId) {

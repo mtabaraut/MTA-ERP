@@ -1,5 +1,6 @@
 function escapeCsvCell(value) {
-  const str = value == null ? "" : String(value);
+  let str = value == null ? "" : String(value);
+  if (typeof value === "string" && /^[=+@\-\t\r]/.test(str)) str = "'"+str;
   return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
