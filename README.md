@@ -85,4 +85,5 @@ With the local preview or dev server running:
 ```sh
 npm run test:browser
 npm run test:admin-browser
+npm run test:exam-browser
 ```

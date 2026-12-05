@@ -106,11 +106,7 @@ export default function Dashboard() {
   // Phase 2 & Phase 3 derived metrics
   const syllabusOverall = computeOverallSyllabusStats(db, date);
   const exams = examinationService.listAssigned(db);
-  const pendingMarksExams = exams.filter(
-    (e) =>
-      !e.submission ||
-      ["Draft", "Correction Requested"].includes(e.submission.status),
-  );
+  const pendingMarksExams = exams.filter((e) => e.editable);
   const upcomingEvents = getCalendarEvents(db)
     .filter((e) => e.date >= date)
     .slice(0, 4);
@@ -563,10 +559,10 @@ export default function Dashboard() {
               </span>
             </Link>
           ))}
-          {pendingMarksExams.slice(0, 2).map(({ exam, classInfo: cls, submission }) => (
+          {pendingMarksExams.slice(0, 2).map(({ id, responsibility, exam, classInfo: cls, subject }) => (
             <Link
-              key={exam.id}
-              to={`/teacher/examinations/${exam.id}/marks`}
+              key={id}
+              to={`/teacher/examinations/${id}/marks`}
               className="mini-row"
             >
               <span className="date-tile">
@@ -575,9 +571,12 @@ export default function Dashboard() {
               </span>
               <span>
                 <strong>{exam.name}</strong>
-                <small>{cls.label} · Marks deadline</small>
+                <small>
+                  {cls?.label}
+                  {subject ? " · " + subject.name : ""} · Marks deadline
+                </small>
               </span>
-              <StatusBadge>{submission?.status || "Draft"}</StatusBadge>
+              <StatusBadge>{responsibility?.status || "Not Started"}</StatusBadge>
             </Link>
           ))}
           {!due.length && !pendingMarksExams.length && (

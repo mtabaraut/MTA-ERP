@@ -68,31 +68,39 @@ export function getCalendarEvents(db) {
     });
 
   // 3. Examination schedules & marks submission deadlines
-  (db.examinations || []).forEach((exam) => {
-    const cls = classInfo(db, exam.classId);
+  (db.examinationResponsibilities || []).forEach((resp) => {
+    const exam = (db.examinations || []).find((e) => e.id === resp.examId);
+    if (!exam || exam.status === "Draft" || exam.status === "Archived") return;
+    const cls = classInfo(db, resp.classId, resp.subjectId);
+    const es = (db.examinationSubjects || []).find(
+      (s) => s.id === resp.examSubjectId,
+    );
+    const examDate = es?.examDate || exam.startDate || exam.examDate;
+    const deadline = resp.deadline || es?.marksEntryDeadline || exam.marksEntryDeadline;
+    const maxMarks = es?.maxMarks ?? exam.maxMarks;
     pushUnique({
-      id: "cal-exam-" + exam.id,
-      title: exam.name,
+      id: "cal-exam-" + resp.id,
+      title: `${exam.name}${cls?.subject?.name ? " · " + cls.subject.name : ""}`,
       category: "Examinations",
-      date: exam.examDate,
+      date: examDate,
       startTime: "09:00",
       endTime: "12:00",
       location: cls?.room || "Examination Hall",
-      description: `${exam.examType} · Max marks ${exam.maxMarks}`,
+      description: `${exam.examType} · Max marks ${maxMarks}`,
       relevantClassOrDept: cls?.label || "",
       organiser: "Examination Cell",
       attachments: [],
       editable: false,
       important: true,
-      link: `/teacher/examinations/${exam.id}`,
+      link: `/teacher/examinations/${resp.id}`,
     });
 
-    if (exam.marksEntryDeadline) {
+    if (deadline) {
       pushUnique({
-        id: "cal-marks-" + exam.id,
-        title: `Marks deadline: ${exam.name}`,
+        id: "cal-marks-" + resp.id,
+        title: `Marks deadline: ${exam.name}${cls?.subject?.name ? " · " + cls.subject.name : ""}`,
         category: "Marks submission deadlines",
-        date: exam.marksEntryDeadline,
+        date: deadline,
         startTime: "17:00",
         endTime: "",
         location: "Teacher Portal",
@@ -102,7 +110,7 @@ export function getCalendarEvents(db) {
         attachments: [],
         editable: false,
         important: true,
-        link: `/teacher/examinations/${exam.id}/marks`,
+        link: `/teacher/examinations/${resp.id}/marks`,
       });
     }
   });

@@ -89,28 +89,32 @@ export function buildDerivedNotifications(db) {
   }
 
   // Marks submission deadlines & correction requests
-  (db.examinations || []).forEach((exam) => {
-    const sub = (db.marksSubmissions || []).find((s) => s.examId === exam.id);
-    if (sub?.status === "Correction Requested") {
+  (db.examinationResponsibilities || []).forEach((resp) => {
+    const exam = (db.examinations || []).find((e) => e.id === resp.examId);
+    if (!exam || exam.status === "Draft" || exam.status === "Archived") return;
+    const subj = (db.subjects || []).find((s) => s.id === resp.subjectId);
+    const deadline = resp.deadline || exam.marksEntryDeadline;
+    if (resp.status === "Returned for Correction") {
       add(
-        `notif-marks-corr-${exam.id}`,
+        `notif-marks-corr-${resp.id}`,
         "Examination",
-        `Marks correction requested: ${exam.name}`,
-        sub.feedback || "Review flagged marks and resubmit for verification.",
-        `/teacher/examinations/${exam.id}/marks`,
+        `Marks correction requested: ${exam.name}${subj ? " · " + subj.name : ""}`,
+        resp.reviewRemarks ||
+          "Review flagged marks and resubmit for verification.",
+        `/teacher/examinations/${resp.id}/marks`,
         date,
       );
     } else if (
-      (!sub || sub.status === "Draft") &&
-      exam.marksEntryDeadline >= date &&
-      exam.marksEntryDeadline <= dayOffset(5, date)
+      ["Not Started", "In Progress"].includes(resp.status) &&
+      deadline >= date &&
+      deadline <= dayOffset(5, date)
     ) {
       add(
-        `notif-marks-due-${exam.id}`,
+        `notif-marks-due-${resp.id}`,
         "Examination",
-        `Marks deadline: ${exam.name}`,
-        `Complete and submit marks before ${exam.marksEntryDeadline}.`,
-        `/teacher/examinations/${exam.id}/marks`,
+        `Marks deadline: ${exam.name}${subj ? " · " + subj.name : ""}`,
+        `Complete and submit marks before ${deadline}.`,
+        `/teacher/examinations/${resp.id}/marks`,
         date,
       );
     }

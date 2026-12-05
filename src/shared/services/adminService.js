@@ -1,6 +1,7 @@
 import { teachingPermissions } from "../constants/permissions.js";
 import { audit, readDatabase, transaction, uid } from "../database/database.js";
 import { requireAdmin, verifier } from "./authService.js";
+import { ensureExaminationSchema } from "./examinationMigration.js";
 import {
   today,
   weekday,
@@ -583,7 +584,11 @@ function saveAcademic(db, type, input, existing) {
     delete r.components;
     r.gradingSchemeId ||= db.gradingSchemes[0].id;
     ref(db, "gradingSchemes", r.gradingSchemeId);
-    r.status ||= "Scheduled";
+    r.startDate ||= r.examDate;
+    r.endDate ||= r.examDate;
+    r.marksEntryOpenDate ||= today();
+    r.status ||= "Published";
+    r.resultStatus ||= "Not Generated";
   }
   if (type === "tasks") {
     check(
@@ -712,6 +717,7 @@ function saveAcademic(db, type, input, existing) {
   r.academicSessionId = r.sessionId;
   if (existing) Object.assign(existing, r);
   else db[type].unshift(r);
+  if (type === "examinations") ensureExaminationSchema(db);
   return r;
 }
 export function saveRecord(type, input, id = null, reason = "") {
@@ -823,8 +829,25 @@ export function review(type, id, decision, remarks, correction = {}) {
         reviewedAt: now,
       });
     }
-    if (type === "marksSubmissions" && !approved)
-      status = "Correction Requested";
+    if (type === "marksSubmissions") {
+      if (!approved) status = "Correction Requested";
+      const resp = (db.examinationResponsibilities || []).find(
+        (x) =>
+          x.id === r.responsibilityId ||
+          (x.examId === r.examId &&
+            x.classId === r.classId &&
+            x.subjectId === r.subjectId),
+      );
+      if (resp) {
+        resp.status = approved ? "Approved" : "Returned for Correction";
+        if (approved) {
+          resp.approvedAt = now;
+          resp.approvedByUserId = actor.userId;
+        }
+        resp.reviewRemarks = remarks;
+        resp.lastUpdatedAt = now;
+      }
+    }
     if (type === "leaveApplications") {
       if (
         approved &&
@@ -949,10 +972,26 @@ export function review(type, id, decision, remarks, correction = {}) {
       }
     }
     if (type === "marksCorrectionRequests" && approved) {
-      const sub = db.marksSubmissions.find((s) => s.examId === r.examId);
+      const sub = db.marksSubmissions.find(
+        (s) =>
+          (r.responsibilityId && s.responsibilityId === r.responsibilityId) ||
+          s.examId === r.examId,
+      );
       if (sub) {
         sub.status = "Correction Requested";
         sub.feedback = remarks;
+      }
+      const resp = (db.examinationResponsibilities || []).find(
+        (x) =>
+          (r.responsibilityId && x.id === r.responsibilityId) ||
+          (x.examId === r.examId &&
+            x.classId === r.classId &&
+            x.subjectId === r.subjectId),
+      );
+      if (resp) {
+        resp.status = "Returned for Correction";
+        resp.reviewRemarks = remarks;
+        resp.lastUpdatedAt = now;
       }
     }
     if (type === "staffAttendanceCorrectionRequests" && approved) {

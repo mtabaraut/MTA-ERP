@@ -42,8 +42,9 @@ Never place Firebase Admin SDK service-account keys or server secrets in `VITE_*
 | `src/teacher-portal/services/attendanceService.js` | Student registers & corrections | Firestore `attendance` & `attendanceCorrectionRequests` |
 | `src/teacher-portal/services/homeworkService.js` | Homework CRUD & tracking | Firestore `homework`, `homeworkSubmissions` + Storage |
 | `src/teacher-portal/services/syllabusService.js` | Topic status & progress history | Firestore `syllabusTopics`, `syllabusChapters`, `syllabusProgress` |
-| `src/teacher-portal/services/examinationService.js` | Assigned exam schedules | Firestore `examinations`, `assessmentComponents`, `gradingSchemes` |
-| `src/teacher-portal/services/marksService.js` | Drafts, submissions, corrections | Firestore `studentMarks`, `marksSubmissions`, `marksCorrectionRequests` |
+| `src/shared/services/examinationService.js` | Admin exam lifecycle, monitoring, finalisation, publication | Firestore `examinations`, `examinationClasses`, `examinationSubjects`, `examinationResponsibilities`, `examinationStudentRoster`, `examinationResults`, `resultVersions` + Cloud Functions |
+| `src/teacher-portal/services/examinationService.js` | Scoped teacher responsibilities & schedules | Firestore queries on `examinationResponsibilities`, `examinations`, `assessmentComponents`, `gradingSchemes` |
+| `src/teacher-portal/services/marksService.js` | Drafts, submissions, corrections | Firestore `studentMarks`, `examinationResponsibilities`, `marksSubmissions`, `marksCorrectionRequests`, `marksRevisionHistory` |
 | `src/teacher-portal/services/performanceService.js` | Aggregated analytics & remarks | Firestore queries + `teacherRemarks` |
 | `src/teacher-portal/services/calendarService.js` | Events & personal reminders | Firestore `academicEvents` + derived queries |
 | `src/teacher-portal/services/noticeService.js` | Notices, acknowledgements, inbox | Firestore `notices`, `noticeAcknowledgements`, `notifications` + FCM |
@@ -63,7 +64,7 @@ All collections are defined in `FIRESTORE_COLLECTIONS` (`src/config/firebase/con
 
 - **Identity & Academics:** `users`, `teachers`, `students`, `classes`, `sections`, `subjects`, `academicSessions`, `teacherAssignments`, `timetables`
 - **Classroom:** `attendance`, `attendanceCorrectionRequests`, `homework`, `homeworkSubmissions`
-- **Curriculum & Assessment:** `syllabi`, `syllabusChapters`, `syllabusTopics`, `syllabusProgress`, `examinations`, `assessmentComponents`, `gradingSchemes`, `studentMarks`, `marksSubmissions`, `marksCorrectionRequests`, `teacherRemarks`
+- **Curriculum & Assessment:** `syllabi`, `syllabusChapters`, `syllabusTopics`, `syllabusProgress`, `examinations`, `examinationClasses`, `examinationSubjects`, `examinationResponsibilities`, `examinationStudentRoster`, `assessmentComponents`, `gradingSchemes`, `studentMarks`, `marksSubmissions`, `marksCorrectionRequests`, `marksRevisionHistory`, `examinationResults`, `resultVersions`, `teacherRemarks`
 - **Responsibilities & HR (Teacher-scoped):** `tasks`, `taskSubmissions`, `taskReviews`, `staffAttendance`, `staffAttendanceCorrectionRequests`, `leaveTypes`, `leaveBalances`, `leaveApplications`, `leaveApprovals`
 - **Communication:** `academicEvents`, `notices`, `noticeAcknowledgements`, `notifications`, `guardianRelationships`, `conversations`, `messages`, `parentTeacherMeetings`
 - **Payroll & Reviews (Strictly Read-Only for Teachers):** `payrollRecords`, `payslips`, `teacherReviews`, `professionalRecords`
@@ -78,9 +79,10 @@ Standard relational keys across records: `id`, `academicSessionId`, `teacherId`,
    - Assign custom claims (`role`: `"teacher" | "student" | "admin" | "clerk"`, `teacherId`, `schoolId`) via Admin SDK / Cloud Functions.
    - Map employee ID sign-in through a trusted server endpoint rather than client-side lookups.
 2. **Firestore Security Rules (Mandatory Server-Side Enforcement):**
-   - Teachers can **read** only records linked to their `teacherId` or assigned `classId`s (`teacherAssignments`).
-   - Teachers **cannot write** to `examinations`, `gradingSchemes`, `payrollRecords`, `payslips`, `teacherReviews`, `leaveApprovals`, `taskReviews`, `notices`, or school-wide `academicEvents`.
-   - Teachers **cannot self-approve** `attendanceCorrectionRequests`, `staffAttendanceCorrectionRequests`, `marksSubmissions`, `tasks`, or `leaveApplications`.
+   - Teachers can **read** only examination records where `examinationResponsibilities.responsibleTeacherId == request.auth.token.teacherId` and `examinations.status != "Draft"`.
+   - Teachers **cannot write** to `examinations`, `examinationClasses`, `examinationSubjects`, `examinationStudentRoster`, `examinationResults`, `resultVersions`, `gradingSchemes`, `payrollRecords`, `payslips`, `teacherReviews`, `leaveApprovals`, `taskReviews`, `notices`, or school-wide `academicEvents`.
+   - Teachers **cannot self-approve** `attendanceCorrectionRequests`, `staffAttendanceCorrectionRequests`, `marksSubmissions`, `examinationResponsibilities` (`status == "Approved" || status == "Locked"`), `tasks`, or `leaveApplications`.
+   - Teachers can only write `studentMarks` for their own editable `examinationResponsibilities` (`status in ["Not Started", "In Progress", "Returned for Correction"]`) while the parent examination is not `Draft` or `Locked`.
    - Teacher parent contact queries (`students` and `guardianRelationships`) must restrict reads to active students inside the teacher's assigned `classId`s (`teacherAssignments`).
 3. **Firebase Storage Rules:**
    - Restrict attachments by authenticated `uid`, `contentType`, and `size <= 5MB`.

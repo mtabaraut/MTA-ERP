@@ -1,9 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   Award,
-  CalendarClock,
   CheckCircle2,
   ClipboardCheck,
   Clock3,
@@ -20,102 +19,146 @@ import {
   SearchBar,
   StatCard,
   StatusBadge,
+  Tabs,
 } from "../../../shared/components/ui/index.jsx";
-import { displayDate, today } from "../../../shared/utils/dates.js";
+import { displayDate } from "../../../shared/utils/dates.js";
+import {
+  RESPONSIBILITY_STATUSES,
+  resolveExaminationSettings,
+} from "../../../shared/utils/examinationUtils.js";
 import { useTeacherPortal } from "../../hooks/useTeacherPortal.js";
 import { classInfo } from "../../utils/records.js";
 import { examinationService } from "../../services/examinationService.js";
 
-const EXAM_TYPES = [
-  "Unit Test",
-  "Periodic Assessment",
-  "Half-Yearly Examination",
-  "Annual Examination",
-  "Pre-Board Examination",
-  "Practical Examination",
-  "Internal Assessment",
+const VIEW_TABS = [
+  ["all", "All assigned"],
+  ["pending", "Pending entry"],
+  ["drafts", "In progress / returned"],
+  ["submitted", "Submitted"],
+  ["approved", "Approved / locked"],
+  ["previous", "Previous exams"],
 ];
 
 export default function Examinations() {
   const { db } = useTeacherPortal();
+  const [viewTab, setViewTab] = useState("all");
   const [q, setQ] = useState("");
   const [examType, setExamType] = useState("");
-  const [status, setStatus] = useState("");
+  const [respStatus, setRespStatus] = useState("");
   const [classId, setClassId] = useState("");
   const [subjectId, setSubjectId] = useState("");
 
+  const examSettings = resolveExaminationSettings(db);
   const items = examinationService.listAssigned(db);
-  const dToday = today();
 
-  const upcomingCount = items.filter((i) => i.exam.status === "Upcoming").length;
-  const ongoingCount = items.filter((i) => i.exam.status === "Ongoing").length;
-  const completedCount = items.filter(
-    (i) => i.exam.status === "Completed",
+  const pendingCount = items.filter((i) =>
+    ["Not Started", "In Progress", "Returned for Correction"].includes(
+      i.responsibility.status,
+    ),
   ).length;
-  const pendingMarksCount = items.filter(
-    (i) => !i.submission || i.submission.status === "Draft",
+  const draftCount = items.filter((i) =>
+    ["In Progress", "Returned for Correction"].includes(i.responsibility.status),
   ).length;
-  const submittedCount = items.filter((i) =>
-    ["Submitted", "Under Review"].includes(i.submission?.status),
+  const submittedCount = items.filter(
+    (i) => i.responsibility.status === "Submitted",
   ).length;
-  const correctionCount = items.filter(
-    (i) => i.submission?.status === "Correction Requested",
-  ).length;
-  const approvedCount = items.filter(
-    (i) => i.submission?.status === "Approved",
-  ).length;
-  const upcomingDeadlines = items.filter(
-    (i) =>
-      i.exam.marksEntryDeadline >= dToday &&
-      (!i.submission ||
-        ["Draft", "Correction Requested"].includes(i.submission.status)),
+  const approvedCount = items.filter((i) =>
+    ["Approved", "Locked"].includes(i.responsibility.status),
   ).length;
 
-  const filtered = items.filter(({ exam, classInfo: cls }) => {
-    return (
-      (!examType || exam.examType === examType) &&
-      (!status || exam.status === status) &&
-      (!classId || exam.classId === classId) &&
-      (!subjectId || exam.subjectId === subjectId) &&
-      (!q ||
-        [exam.name, exam.examType, cls?.label, cls?.subject?.name]
-          .join(" ")
-          .toLowerCase()
-          .includes(q.toLowerCase()))
-    );
-  });
+  const filtered = useMemo(() => {
+    return items.filter(({ exam, responsibility, classInfo: cls, subject }) => {
+      const st = responsibility.status;
+      if (
+        viewTab === "pending" &&
+        !["Not Started", "In Progress", "Returned for Correction"].includes(st)
+      ) {
+        return false;
+      }
+      if (
+        viewTab === "drafts" &&
+        !["In Progress", "Returned for Correction"].includes(st)
+      ) {
+        return false;
+      }
+      if (viewTab === "submitted" && st !== "Submitted") return false;
+      if (viewTab === "approved" && !["Approved", "Locked"].includes(st)) {
+        return false;
+      }
+      if (
+        viewTab === "previous" &&
+        !["Completed", "Locked"].includes(exam.status)
+      ) {
+        return false;
+      }
+
+      return (
+        (!examType || exam.examType === examType) &&
+        (!respStatus || st === respStatus) &&
+        (!classId || responsibility.classId === classId) &&
+        (!subjectId || responsibility.subjectId === subjectId) &&
+        (!q ||
+          [exam.name, exam.examType, cls?.label, subject?.name]
+            .join(" ")
+            .toLowerCase()
+            .includes(q.toLowerCase()))
+      );
+    });
+  }, [items, viewTab, examType, respStatus, classId, subjectId, q]);
+
+  // Group filtered responsibilities under their parent examination
+  const groupedExams = useMemo(() => {
+    const groups = new Map();
+    for (const item of filtered) {
+      const existing = groups.get(item.exam.id);
+      if (existing) {
+        existing.responsibilities.push(item);
+      } else {
+        groups.set(item.exam.id, {
+          exam: item.exam,
+          responsibilities: [item],
+        });
+      }
+    }
+    return [...groups.values()];
+  }, [filtered]);
 
   const stats = [
-    [Clock3, "Upcoming exams", upcomingCount, "blue"],
-    [ClipboardCheck, "Ongoing exams", ongoingCount, "violet"],
-    [CheckCircle2, "Completed exams", completedCount, "teal"],
-    [FileSpreadsheet, "Pending marks entry", pendingMarksCount, "amber"],
-    [Send, "Submitted / review", submittedCount, "blue"],
-    [AlertTriangle, "Correction needed", correctionCount, "rose"],
-    [Award, "Approved marks", approvedCount, "green"],
-    [CalendarClock, "Open deadlines", upcomingDeadlines, "amber"],
+    [ClipboardCheck, "Assigned responsibilities", items.length, "blue"],
+    [FileSpreadsheet, "Pending marks entry", pendingCount, "amber"],
+    [Clock3, "Draft / returned", draftCount, "violet"],
+    [Send, "Submitted for review", submittedCount, "teal"],
+    [Award, "Approved / locked", approvedCount, "green"],
   ];
 
   return (
     <>
       <PageHeader
         title="Examinations & marks"
-        subtitle="Manage marks entry and verification for your assigned classes and subjects."
+        subtitle="Enter and submit marks for examinations assigned to your classes and subjects."
       >
         <StatusBadge tone="neutral">
-          <LockKeyhole size={12} /> Teacher View
+          <LockKeyhole size={12} /> Admin-Assigned Only
         </StatusBadge>
       </PageHeader>
 
-      <div className="stats-grid phase2-stats-4">
+      <div className="stats-grid exam-stats-5">
         {stats.map(([Icon, label, value, tone]) => (
-          <StatCard key={label} icon={Icon} label={label} value={value} tone={tone} />
+          <StatCard
+            key={label}
+            icon={Icon}
+            label={label}
+            value={value}
+            tone={tone}
+          />
         ))}
       </div>
 
+      <Tabs items={VIEW_TABS} value={viewTab} onChange={setViewTab} />
+
       <div className="filters">
         <SearchBar
-          placeholder="Search examinations or subjects"
+          placeholder="Search examinations, classes or subjects"
           value={q}
           onChange={setQ}
         />
@@ -123,13 +166,13 @@ export default function Examinations() {
           label="Exam type"
           value={examType}
           onChange={setExamType}
-          options={[["", "All exam types"], ...EXAM_TYPES]}
+          options={[["", "All exam types"], ...examSettings.examTypes]}
         />
         <FilterDropdown
-          label="Exam status"
-          value={status}
-          onChange={setStatus}
-          options={[["", "All statuses"], "Upcoming", "Ongoing", "Completed"]}
+          label="Submission status"
+          value={respStatus}
+          onChange={setRespStatus}
+          options={[["", "All statuses"], ...RESPONSIBILITY_STATUSES]}
         />
         <FilterDropdown
           label="Filter class"
@@ -151,69 +194,114 @@ export default function Examinations() {
         />
       </div>
 
-      {filtered.length ? (
-        <div className="cards">
-          {filtered.map(({ exam, classInfo: cls, submission, summary }) => {
-            const subStatus = submission?.status || "Draft";
-            const editable = ["Draft", "Correction Requested"].includes(subStatus);
-            return (
-              <article className="class-card" key={exam.id}>
-                <div className="actions between">
-                  <StatusBadge>{exam.status}</StatusBadge>
-                  <StatusBadge>{subStatus}</StatusBadge>
-                </div>
-                <h2>
-                  <Link to={`/teacher/examinations/${exam.id}`}>
-                    {exam.name}
-                  </Link>
-                </h2>
-                <p>
-                  {cls?.label} · {exam.examType}
-                </p>
-                <div className="assignment-dates">
-                  <small>
-                    Exam date <b>{displayDate(exam.examDate)}</b>
-                  </small>
-                  <small>
-                    Marks due <b>{displayDate(exam.marksEntryDeadline)}</b>
-                  </small>
-                  <small>
-                    Max marks <b>{exam.maxMarks}</b>
+      {groupedExams.length ? (
+        <div className="teacher-exam-groups">
+          {groupedExams.map(({ exam, responsibilities }) => (
+            <section className="teacher-exam-group" key={exam.id}>
+              <header className="teacher-exam-group-head">
+                <div>
+                  <h2>{exam.name}</h2>
+                  <small className="muted">
+                    {exam.examType} · Exam dates{" "}
+                    {displayDate(exam.startDate || exam.examDate)}
+                    {exam.endDate && exam.endDate !== exam.startDate
+                      ? ` – ${displayDate(exam.endDate)}`
+                      : ""}
                   </small>
                 </div>
-                <div className="actions between">
-                  <small>
-                    Marks entered: {summary.enteredCount} / {summary.totalStudents}
-                  </small>
-                  <b>{summary.completionPercentage}%</b>
-                </div>
-                <ProgressBar value={summary.completionPercentage} />
-                {subStatus === "Correction Requested" && submission?.feedback && (
-                  <small className="error">{submission.feedback}</small>
-                )}
                 <div className="actions">
-                  <Link
-                    className="btn"
-                    to={`/teacher/examinations/${exam.id}`}
-                  >
-                    Details
-                  </Link>
-                  <Link
-                    className="btn primary"
-                    to={`/teacher/examinations/${exam.id}/marks`}
-                  >
-                    {editable ? "Enter marks" : "View marks"}
-                  </Link>
+                  <StatusBadge>{exam.status}</StatusBadge>
+                  {exam.resultStatus &&
+                    exam.resultStatus !== "Not Generated" && (
+                      <StatusBadge tone="teal">
+                        Results: {exam.resultStatus}
+                      </StatusBadge>
+                    )}
                 </div>
-              </article>
-            );
-          })}
+              </header>
+
+              <div className="cards">
+                {responsibilities.map(
+                  ({
+                    id,
+                    responsibility,
+                    exam: itemExam,
+                    classInfo: cls,
+                    subject,
+                    summary,
+                    editable,
+                  }) => (
+                    <article className="class-card" key={id}>
+                      <div className="actions between">
+                        <StatusBadge>{responsibility.status}</StatusBadge>
+                        {summary.isOverdue && (
+                          <StatusBadge tone="red">
+                            <AlertTriangle size={11} /> Overdue
+                          </StatusBadge>
+                        )}
+                      </div>
+                      <h3>
+                        <Link to={`/teacher/examinations/${id}`}>
+                          {cls?.label} · {subject?.name}
+                        </Link>
+                      </h3>
+                      <div className="assignment-dates">
+                        <small>
+                          Max / Pass{" "}
+                          <b>
+                            {itemExam.maxMarks} / {itemExam.passingMarks}
+                          </b>
+                        </small>
+                        <small>
+                          Students <b>{summary.totalStudents}</b>
+                        </small>
+                        <small>
+                          Deadline <b>{displayDate(itemExam.marksEntryDeadline)}</b>
+                        </small>
+                      </div>
+                      <div className="actions between">
+                        <small>
+                          Marks entered: {summary.enteredCount} /{" "}
+                          {summary.totalStudents}
+                        </small>
+                        <b>{summary.completionPercentage}%</b>
+                      </div>
+                      <ProgressBar value={summary.completionPercentage} />
+                      {responsibility.status === "Returned for Correction" &&
+                        responsibility.reviewRemarks && (
+                          <small className="error">
+                            Returned: {responsibility.reviewRemarks}
+                          </small>
+                        )}
+                      {responsibility.status === "Approved" && (
+                        <small className="muted">
+                          <CheckCircle2 size={12} /> Verified & approved by
+                          Administration
+                        </small>
+                      )}
+                      <div className="actions">
+                        <Link className="btn" to={`/teacher/examinations/${id}`}>
+                          Details
+                        </Link>
+                        <Link
+                          className="btn primary"
+                          to={`/teacher/examinations/${id}/marks`}
+                        >
+                          {editable ? "Enter marks" : "View marks"}
+                        </Link>
+                      </div>
+                    </article>
+                  ),
+                )}
+              </div>
+            </section>
+          ))}
         </div>
       ) : (
         <Panel>
           <EmptyState
-            title="No matching examinations"
-            detail="Adjust filters to view your assigned examination schedules."
+            title="No assigned examinations match"
+            detail="Examinations assigned by the Super Admin will appear here once published."
           />
         </Panel>
       )}

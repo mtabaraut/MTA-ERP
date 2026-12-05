@@ -83,7 +83,7 @@ export const reportService = {
       .listAssigned(db)
       .filter(
         (item) =>
-          classIds.has(item.exam.classId) &&
+          classIds.has(item.responsibility?.classId || item.exam.classId) &&
           (!sessionId || item.exam.sessionId === sessionId) &&
           (!fromDate || item.exam.examDate >= fromDate) &&
           (!toDate || item.exam.examDate <= toDate),

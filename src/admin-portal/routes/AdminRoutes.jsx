@@ -3,6 +3,8 @@ import {
   Link,
   NavLink,
   Navigate,
+  Route,
+  Routes,
   useLocation,
   useNavigate,
 } from "react-router-dom";
@@ -47,6 +49,9 @@ import { groups, navigation, labels, recordLabel } from "../catalog.js";
 import Dashboard from "../pages/Dashboard.jsx";
 import Records from "../pages/Records.jsx";
 import { PortalAccess, Settings } from "../pages/Settings.jsx";
+import AdminExaminations from "../pages/examinations/AdminExaminations.jsx";
+import ExamWizard from "../pages/examinations/ExamWizard.jsx";
+import AdminExamDetails from "../pages/examinations/AdminExamDetails.jsx";
 import "../admin.css";
 
 function AdminNav({ compact, setCompact, onGo, logout, page }) {
@@ -242,6 +247,65 @@ function AdminWorkspace() {
         <main id="admin-main" className="admin-main">
           {page === "dashboard" ? (
             <Dashboard {...{ db, sessionId }} />
+          ) : page === "examinations" ? (
+            <Routes>
+              <Route
+                path="examinations"
+                element={
+                  <AdminExaminations
+                    db={db}
+                    sessionId={sessionId}
+                    section="examinations"
+                  />
+                }
+              />
+              <Route
+                path="examinations/monitoring"
+                element={
+                  <AdminExaminations
+                    db={db}
+                    sessionId={sessionId}
+                    section="monitoring"
+                  />
+                }
+              />
+              <Route
+                path="examinations/results"
+                element={
+                  <AdminExaminations
+                    db={db}
+                    sessionId={sessionId}
+                    section="results"
+                  />
+                }
+              />
+              <Route
+                path="examinations/settings"
+                element={
+                  <AdminExaminations
+                    db={db}
+                    sessionId={sessionId}
+                    section="settings"
+                  />
+                }
+              />
+              <Route
+                path="examinations/create"
+                element={<ExamWizard db={db} sessionId={sessionId} />}
+              />
+              <Route
+                path="examinations/:examId/edit"
+                element={<ExamWizard db={db} sessionId={sessionId} />}
+              />
+              <Route
+                path="examinations/:examId/marks/:responsibilityId"
+                element={<AdminExamDetails db={db} sessionId={sessionId} />}
+              />
+              <Route
+                path="examinations/:examId"
+                element={<AdminExamDetails db={db} sessionId={sessionId} />}
+              />
+            </Routes>
           ) : page === "portal-access" ? (
             <PortalAccess db={db} />
           ) : ["settings", "account"].includes(page) ? (
