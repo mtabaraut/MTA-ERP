@@ -27,15 +27,64 @@ export function createMockConversations({
     ["Mrs. Rekha Nair", "Guardian"],
   ];
 
-  const guardianRelationships = sampleStudents.map((stu, idx) => ({
-    id: `gr-${stu.id}`,
-    studentId: stu.id,
-    classId: stu.classId,
-    academicSessionId: sessionId,
-    guardianName: guardianNames[idx][0],
-    relationship: guardianNames[idx][1],
-    channelLabel: "School Parent Channel",
-  }));
+  const guardianRelationships = [
+    ...sampleStudents.map((stu, idx) => ({
+      id: `gr-${stu.id}`,
+      studentId: stu.id,
+      classId: stu.classId,
+      academicSessionId: sessionId,
+      guardianName: stu.guardianName || guardianNames[idx][0],
+      relationship: stu.relationship || guardianNames[idx][1],
+      phone: stu.phone || `98100${String(10100 + idx * 37)}`,
+      isPrimary: true,
+      channelLabel: "School Parent Channel",
+    })),
+    ...(sampleStudents[0]
+      ? [
+          {
+            id: `gr-${sampleStudents[0].id}-alt`,
+            studentId: sampleStudents[0].id,
+            classId: sampleStudents[0].classId,
+            academicSessionId: sessionId,
+            guardianName: "Mr. Arvind Mehta",
+            relationship: "Father",
+            phone: "+91 98112 44010",
+            isPrimary: false,
+            channelLabel: "School Parent Channel",
+          },
+        ]
+      : []),
+    ...(sampleStudents[1]
+      ? [
+          {
+            id: `gr-${sampleStudents[1].id}-alt`,
+            studentId: sampleStudents[1].id,
+            classId: sampleStudents[1].classId,
+            academicSessionId: sessionId,
+            guardianName: "Mrs. Priya Shah",
+            relationship: "Mother",
+            phone: "9811344022",
+            isPrimary: false,
+            channelLabel: "School Parent Channel",
+          },
+        ]
+      : []),
+    ...(sampleStudents[2]
+      ? [
+          {
+            id: `gr-${sampleStudents[2].id}-alt`,
+            studentId: sampleStudents[2].id,
+            classId: sampleStudents[2].classId,
+            academicSessionId: sessionId,
+            guardianName: "Mr. Kiran Rao",
+            relationship: "Father",
+            phone: "+44 7700 900123",
+            isPrimary: false,
+            channelLabel: "School Parent Channel",
+          },
+        ]
+      : []),
+  ];
 
   const messageTemplates = [
     {

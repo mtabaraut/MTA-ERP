@@ -225,17 +225,6 @@ try {
   );
   await click("Submit for review");
   await headingOrText("Task work submitted for review");
-  await goto("/teacher/tasks/create");
-  await heading("Create custom task");
-  await label("Task title").fill("Prepare Geometry Kit Checklist");
-  await label("Description & notes").fill("Check compasses and protractors.");
-  await click("Save custom task");
-  await headingOrText("Custom task created");
-  await p
-    .getByRole("link", { name: "Prepare Geometry Kit Checklist", exact: true })
-    .click();
-  await click("Mark completed");
-  await headingOrText("Custom task marked completed");
 
   // Phase 3 Module 2: Staff Attendance
   await goto("/teacher/my-attendance");
@@ -265,15 +254,18 @@ try {
   await goto("/teacher/leave/leave-0");
   await heading("Approval timeline (Simulated)");
 
-  // Phase 3 Module 4: Parent Communication & Meetings
+  // Phase 3 Module 4: Parent Communication (Contact Directory) & Meetings
   await goto("/teacher/communication");
-  await heading("Parent communication");
+  await heading("Parent Communication");
   await screenshot("communication");
+  await p.locator('a[href^="tel:+91"]').first().waitFor();
+  await p.locator('a[href^="https://wa.me/"]').first().waitFor();
   await p
-    .getByPlaceholder("Write a respectful, education-focused message to the parent/guardian…")
-    .fill("Thank you, looking forward to sharing practice sheets.");
-  await click("Record message");
-  await headingOrText("Simulated message recorded locally");
+    .getByPlaceholder("Search student, parent name, roll no. or mobile")
+    .fill("9810");
+  await label("Assigned class").selectOption({ label: "Class VIII" });
+  await label("Section").selectOption("A");
+  await click("Reset");
   await goto("/teacher/communication/meetings");
   await heading("Parent-teacher meetings");
 
@@ -322,7 +314,6 @@ try {
     "/teacher/notices/notice-1",
     "/teacher/notifications",
     "/teacher/tasks",
-    "/teacher/tasks/create",
     "/teacher/tasks/task-0",
     "/teacher/my-attendance",
     "/teacher/my-attendance/history",
@@ -331,7 +322,6 @@ try {
     "/teacher/leave/apply",
     "/teacher/leave/leave-0",
     "/teacher/communication",
-    "/teacher/communication/conv-0",
     "/teacher/communication/meetings",
     "/teacher/salary",
     "/teacher/salary/" + (await getFirstPayslipId(p)),
@@ -352,7 +342,7 @@ try {
         await screenshot("mobile-dashboard");
       if (width === 390 && route === "/teacher/tasks")
         await screenshot("mobile-tasks");
-      if (width === 390 && route === "/teacher/communication/conv-0")
+      if (width === 390 && route === "/teacher/communication")
         await screenshot("mobile-communication");
       if (width === 390 && route === "/teacher/my-attendance")
         await screenshot("mobile-attendance");

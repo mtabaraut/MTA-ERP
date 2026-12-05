@@ -195,19 +195,36 @@ export function seed() {
     classTeacher: i === 0,
     sessionId,
   }));
+  const guardianFirstF = ["Kavita", "Sunita", "Anita", "Rekha", "Meena", "Pooja", "Seema", "Neha"];
+  const guardianFirstM = ["Rajesh", "Vivek", "Sanjay", "Alok", "Manoj", "Deepak", "Ramesh", "Ashok"];
   const students = classes.flatMap((c, i) =>
-    Array.from({ length: classSpecs[i][3] }, (_, j) => ({
-      id: "s-" + i + "-" + j,
-      classId: c.id,
-      sessionId,
-      name:
-        first[(j + i * 3) % first.length] +
-        " " +
-        last[(j * 3 + i) % last.length],
-      roll: j + 1,
-      admission: "MTA-" + (24000 + i * 100 + j),
-      status: "Active",
-    })),
+    Array.from({ length: classSpecs[i][3] }, (_, j) => {
+      const lastName = last[(j * 3 + i) % last.length];
+      const useMother = (i + j) % 2 === 0;
+      const guardianName = useMother
+        ? `Mrs. ${guardianFirstF[(i + j) % guardianFirstF.length]} ${lastName}`
+        : `Mr. ${guardianFirstM[(i + j) % guardianFirstM.length]} ${lastName}`;
+      // Leave two contacts intentionally missing and one invalid in seed data
+      const missing = (i === 1 && j === 4) || (i === 3 && j === 5);
+      const invalid = i === 2 && j === 4;
+      const phone = missing
+        ? ""
+        : invalid
+          ? "9810"
+          : `9810${i}${String(j + 10).padStart(2, "0")}${String(((i * 17 + j * 31 + 100) % 900) + 100)}`;
+      return {
+        id: "s-" + i + "-" + j,
+        classId: c.id,
+        sessionId,
+        name: first[(j + i * 3) % first.length] + " " + lastName,
+        roll: j + 1,
+        admission: "MTA-" + (24000 + i * 100 + j),
+        status: "Active",
+        guardianName,
+        relationship: useMother ? "Mother" : "Father",
+        phone,
+      };
+    }),
   );
   const attendance = [];
   for (let offset = -34; offset <= 0; offset++) {

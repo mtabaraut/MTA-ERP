@@ -50,7 +50,7 @@ Never place Firebase Admin SDK service-account keys or server secrets in `VITE_*
 | `src/teacher-portal/services/taskService.js` | Management tasks & submissions | Firestore `tasks`, `taskSubmissions`, `taskReviews` |
 | `src/teacher-portal/services/staffAttendanceService.js` | Personal check-in/out & corrections | Cloud Functions (`serverTimestamp`) + `staffAttendance` |
 | `src/teacher-portal/services/leaveService.js` | Leave balance & applications | Firestore `leaveTypes`, `leaveBalances`, `leaveApplications`, `leaveApprovals` |
-| `src/teacher-portal/services/communicationService.js` | Authorised parent messaging | Firestore `guardianRelationships`, `conversations`, `messages` |
+| `src/teacher-portal/services/communicationService.js` | Parent contact directory (`tel:` / `https://wa.me/`) | Firestore `students` + `guardianRelationships` |
 | `src/teacher-portal/services/meetingService.js` | PTM scheduling & notes | Firestore `parentTeacherMeetings` |
 | `src/teacher-portal/services/payrollService.js` | Read-only salary & payslips | Restricted `payrollRecords` & `payslips` + signed PDF Storage |
 | `src/teacher-portal/services/reportService.js` | Cross-module reports & exports | Firestore queries / Cloud Functions for confidential reports |
@@ -81,7 +81,7 @@ Standard relational keys across records: `id`, `academicSessionId`, `teacherId`,
    - Teachers can **read** only records linked to their `teacherId` or assigned `classId`s (`teacherAssignments`).
    - Teachers **cannot write** to `examinations`, `gradingSchemes`, `payrollRecords`, `payslips`, `teacherReviews`, `leaveApprovals`, `taskReviews`, `notices`, or school-wide `academicEvents`.
    - Teachers **cannot self-approve** `attendanceCorrectionRequests`, `staffAttendanceCorrectionRequests`, `marksSubmissions`, `tasks`, or `leaveApplications`.
-   - `conversations` and `messages` must verify a matching document in `guardianRelationships` for an assigned `classId`.
+   - Teacher parent contact queries (`students` and `guardianRelationships`) must restrict reads to active students inside the teacher's assigned `classId`s (`teacherAssignments`).
 3. **Firebase Storage Rules:**
    - Restrict attachments by authenticated `uid`, `contentType`, and `size <= 5MB`.
    - Store payslip PDFs in admin-writable, teacher-read-only paths (`/payslips/{teacherId}/{payslipId}.pdf`).

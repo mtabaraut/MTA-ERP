@@ -1,523 +1,445 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
-  Archive,
-  ArrowLeft,
+  AlertTriangle,
   CalendarDays,
-  FileText,
-  Info,
-  MailOpen,
-  MessageSquare,
-  Plus,
-  Save,
-  Send,
+  Phone,
+  ShieldAlert,
   Users,
 } from "lucide-react";
+import { useAuth } from "../../../shared/context/AuthContext.jsx";
 import {
   Button,
   EmptyState,
-  Field,
-  FilesList,
-  FileUpload,
   FilterDropdown,
-  Modal,
   PageHeader,
   Panel,
   SearchBar,
-  SelectInput,
-  StatCard,
   StatusBadge,
   StudentAvatar,
 } from "../../../shared/components/ui/index.jsx";
-import { displayDate, today } from "../../../shared/utils/dates.js";
-import { uploadFiles } from "../../../shared/services/fileService.js";
 import { useTeacherPortal } from "../../hooks/useTeacherPortal.js";
-import { attendanceStats, classInfo, pct } from "../../utils/records.js";
 import {
-  communicationService,
-  getAuthorisedGuardians,
+  canInitiateExternalContact,
+  getParentDirectory,
 } from "../../services/communicationService.js";
 
+const formatClassTitle = (value) =>
+  /^Class\s+/i.test(value || "") ? value : `Class ${value}`;
+
+function WhatsAppIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 11.5a8.5 8.5 0 0 1-12.5 7.5L3 20.5l1.5-5A8.5 8.5 0 1 1 21 11.5Z" />
+      <path d="M9.5 8.8c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.7 1.6c.1.3 0 .5-.2.7l-.5.6c-.1.2-.1.4 0 .6.6 1 1.4 1.8 2.4 2.4.2.1.4.1.6 0l.6-.5c.2-.2.4-.3.7-.2l1.6.7c.3.1.4.3.4.5v.5c0 .3 0 .5-.4.7-.6.4-1.4.5-2.2.3-2.5-.7-4.8-3-5.5-5.5-.2-.8-.1-1.6.3-2.2Z" />
+    </svg>
+  );
+}
+
+function ContactActionButtons({ contact, session, mobile = false }) {
+  const isPreview = session?.mode === "Preview";
+  const allowed = canInitiateExternalContact({ contact, session });
+  const phone = contact.phone;
+  const guardianLabel = contact.guardianName;
+  const disabledReason = isPreview
+    ? "External contact actions are disabled in Preview Mode"
+    : phone.warning || "Contact number not available";
+
+  return (
+    <div className={mobile ? "contact-mobile-actions" : "contact-actions"}>
+      {allowed ? (
+        <a
+          href={phone.telHref}
+          className="btn contact-call-btn"
+          aria-label={`Call ${guardianLabel} at ${phone.display}`}
+        >
+          <Phone size={15} />
+          Call
+        </a>
+      ) : (
+        <button
+          type="button"
+          className="btn contact-call-btn"
+          disabled
+          title={disabledReason}
+          aria-label={`Call ${guardianLabel} unavailable`}
+        >
+          <Phone size={15} />
+          Call
+        </button>
+      )}
+
+      {allowed ? (
+        <a
+          href={phone.whatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn contact-wa-btn"
+          aria-label={`WhatsApp ${guardianLabel} at ${phone.display}`}
+        >
+          <WhatsAppIcon />
+          WhatsApp
+        </a>
+      ) : (
+        <button
+          type="button"
+          className="btn contact-wa-btn"
+          disabled
+          title={disabledReason}
+          aria-label={`WhatsApp ${guardianLabel} unavailable`}
+        >
+          <WhatsAppIcon />
+          WhatsApp
+        </button>
+      )}
+    </div>
+  );
+}
+
+function GuardianSelector({ entry, selectedContact, onSelect }) {
+  if (entry.contacts.length <= 1) return null;
+  return (
+    <select
+      className="contact-guardian-select"
+      aria-label={`Select guardian contact for ${entry.student.name}`}
+      value={selectedContact.id}
+      onChange={(e) => onSelect(entry.student.id, e.target.value)}
+    >
+      {entry.contacts.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.guardianName} ({c.relationship}
+          {c.isPrimary ? " · Primary" : ""})
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export default function ParentCommunication() {
-  const { db, run, notify } = useTeacherPortal();
-  const { conversationId } = useParams();
-  const navigate = useNavigate();
-
+  const { db } = useTeacherPortal();
+  const { session } = useAuth();
   const [q, setQ] = useState("");
-  const [classId, setClassId] = useState("");
-  const [unreadOnly, setUnreadOnly] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
-  const [newOpen, setNewOpen] = useState(false);
-  const [newStudentId, setNewStudentId] = useState("");
-  const [newSubject, setNewSubject] = useState("");
-  const [templateId, setTemplateId] = useState("");
-  const [composerText, setComposerText] = useState("");
-  const [composerFiles, setComposerFiles] = useState([]);
-  const [busy, setBusy] = useState(false);
+  const [classGrade, setClassGrade] = useState("");
+  const [section, setSection] = useState("");
+  const [selectedGuardianMap, setSelectedGuardianMap] = useState({});
 
-  const guardians = getAuthorisedGuardians(db);
-  const conversations = db.conversations || [];
-  const messages = db.messages || [];
+  const isPreview = session?.mode === "Preview";
   const ptms = db.parentTeacherMeetings || [];
 
-  const selectedId = conversationId || conversations.find((c) => !c.archived)?.id;
-  const activeConv = conversations.find((c) => c.id === selectedId) || null;
+  const directory = useMemo(() => getParentDirectory(db), [db]);
 
-  useEffect(() => {
-    setComposerText(activeConv?.draftText || "");
-    setComposerFiles([]);
-    setTemplateId("");
-  }, [activeConv?.id, activeConv?.draftText]);
+  const classOptions = useMemo(() => {
+    const names = [...new Set(directory.entries.map((e) => e.classInfo.name))];
+    return [["", "All classes"], ...names.map((n) => [n, formatClassTitle(n)])];
+  }, [directory.entries]);
 
-  useEffect(() => {
-    if (conversationId && activeConv && activeConv.unreadCount > 0) {
-      communicationService.markRead(activeConv.id);
-    }
-  }, [conversationId, activeConv]);
+  const sectionOptions = useMemo(() => {
+    const relevant = classGrade
+      ? directory.entries.filter((e) => e.classInfo.name === classGrade)
+      : directory.entries;
+    const secs = [
+      ...new Set(relevant.map((e) => e.classInfo.section).filter(Boolean)),
+    ].sort();
+    return [["", "All sections"], ...secs.map((s) => [s, `Section ${s}`])];
+  }, [directory.entries, classGrade]);
 
-  const filteredConversations = conversations
-    .filter((c) => {
-      if (!showArchived && c.archived) return false;
-      if (showArchived && !c.archived) return false;
-      if (classId && c.classId !== classId) return false;
-      if (unreadOnly && !c.unreadCount) return false;
-      const stu = db.students.find((s) => s.id === c.studentId);
-      if (
-        q &&
-        ![c.guardianName, c.subject, c.lastMessage, stu?.name]
-          .join(" ")
-          .toLowerCase()
-          .includes(q.toLowerCase())
-      ) {
-        return false;
+  const filtered = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    const digitQuery = q.replace(/\D/g, "");
+    return directory.entries.filter((entry) => {
+      if (classGrade && entry.classInfo.name !== classGrade) return false;
+      if (section && entry.classInfo.section !== section) return false;
+      if (!query) return true;
+
+      const textMatch = [
+        entry.student.name,
+        String(entry.student.roll || ""),
+        entry.classInfo.label,
+        ...entry.contacts.flatMap((c) => [
+          c.guardianName,
+          c.relationship,
+          c.phone.raw,
+          c.phone.display,
+        ]),
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query);
+
+      if (textMatch) return true;
+      if (digitQuery.length >= 3) {
+        return entry.contacts.some((c) => {
+          const rawDigits = String(c.phone.raw || "").replace(/\D/g, "");
+          return (
+            rawDigits.includes(digitQuery) ||
+            String(c.phone.whatsappNumber || "").includes(digitQuery)
+          );
+        });
       }
-      return true;
-    })
-    .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
+      return false;
+    });
+  }, [directory.entries, classGrade, section, q]);
 
-  const unreadTotal = conversations
-    .filter((c) => !c.archived)
-    .reduce((n, c) => n + (c.unreadCount || 0), 0);
-  const scheduledPtms = ptms.filter(
-    (m) => m.status === "Scheduled" && m.meetingDate >= today(),
-  ).length;
-  const pendingFollowups = ptms.filter(
-    (m) => m.followUpDate && m.followUpDate >= today(),
-  ).length;
+  function pickContact(entry) {
+    const chosenId = selectedGuardianMap[entry.student.id];
+    return (
+      entry.contacts.find((c) => c.id === chosenId) || entry.primaryContact
+    );
+  }
 
-  const activeStudent = activeConv
-    ? db.students.find((s) => s.id === activeConv.studentId)
-    : null;
-  const activeClass = activeStudent
-    ? classInfo(db, activeStudent.classId)
-    : null;
-  const activeGuardian = activeConv
-    ? guardians.find((g) => g.studentId === activeConv.studentId)
-    : null;
-  const activeMessages = activeConv
-    ? messages
-        .filter((m) => m.conversationId === activeConv.id)
-        .sort((a, b) => a.sentAt.localeCompare(b.sentAt))
-    : [];
+  function handleSelectGuardian(studentId, contactId) {
+    setSelectedGuardianMap((prev) => ({ ...prev, [studentId]: contactId }));
+  }
+
+  const hasFilters = Boolean(q || classGrade || section);
 
   return (
     <>
       <PageHeader
-        title="Parent communication"
-        subtitle="Communicate with authorised guardians through school channels."
+        title="Parent Communication"
+        subtitle="Connect with parents and guardians of your assigned students."
       >
         <Link className="btn" to="/teacher/communication/meetings">
           <CalendarDays size={16} />
           PTM records ({ptms.length})
         </Link>
-        <Button
-          kind="primary"
-          icon={Plus}
-          onClick={() => {
-            setNewStudentId(guardians[0]?.studentId || "");
-            setNewSubject("");
-            setNewOpen(true);
-          }}
-        >
-          New conversation
-        </Button>
       </PageHeader>
 
-      <div className="callout actions between">
-        <span>
-          <Info size={16} /> <strong>Simulated Messaging:</strong> Messages are
-          saved locally in this workspace and are not delivered via WhatsApp,
-          SMS or email.
-        </span>
-        <StatusBadge tone="neutral">Authorised Guardians Only</StatusBadge>
+      <div className="contact-summary-bar" aria-label="Contact directory summary">
+        <div className="contact-summary-item">
+          <small>Total students</small>
+          <strong>{directory.summary.totalStudents}</strong>
+        </div>
+        <div className="contact-summary-item">
+          <small>Available parent contacts</small>
+          <strong>{directory.summary.availableContacts}</strong>
+        </div>
+        <div className="contact-summary-item">
+          <small>Missing contact info</small>
+          <strong>{directory.summary.missingContacts}</strong>
+        </div>
       </div>
 
-      <div className="stats-grid phase2-stats-4">
-        <StatCard
-          icon={MessageSquare}
-          label="Active conversations"
-          value={conversations.filter((c) => !c.archived).length}
-          tone="blue"
-        />
-        <StatCard
-          icon={MailOpen}
-          label="Unread messages"
-          value={unreadTotal}
-          tone="amber"
-        />
-        <StatCard
-          icon={CalendarDays}
-          label="Scheduled PTMs"
-          value={scheduledPtms}
-          to="/teacher/communication/meetings"
-          tone="violet"
-        />
-        <StatCard
-          icon={Users}
-          label="Pending follow-ups"
-          value={pendingFollowups}
-          to="/teacher/communication/meetings"
-          tone="teal"
-        />
-      </div>
+      {isPreview && (
+        <div className="callout actions between">
+          <span>
+            <ShieldAlert size={16} /> <strong>Preview Mode:</strong> External
+            Call and WhatsApp actions are disabled during read-only preview.
+          </span>
+          <StatusBadge tone="amber">Read-only preview</StatusBadge>
+        </div>
+      )}
 
       <div className="filters">
         <SearchBar
-          placeholder="Search guardian, student or topic"
+          placeholder="Search student, parent name, roll no. or mobile"
           value={q}
           onChange={setQ}
         />
         <FilterDropdown
-          label="Filter class"
-          value={classId}
-          onChange={setClassId}
-          options={[
-            ["", "All classes"],
-            ...db.classes.map((c) => [c.id, classInfo(db, c.id).label]),
-          ]}
+          label="Assigned class"
+          value={classGrade}
+          onChange={(val) => {
+            setClassGrade(val);
+            setSection("");
+          }}
+          options={classOptions}
         />
-        <Button
-          aria-pressed={unreadOnly}
-          onClick={() => setUnreadOnly((v) => !v)}
-        >
-          {unreadOnly ? "Unread only" : "Filter unread"}
-        </Button>
-        <Button
-          aria-pressed={showArchived}
-          icon={Archive}
-          onClick={() => setShowArchived((v) => !v)}
-        >
-          {showArchived ? "Viewing archived" : "Archived"}
-        </Button>
-      </div>
-
-      <div
-        className={
-          "comm-shell " + (conversationId ? "mobile-detail-open" : "")
-        }
-      >
-        <Panel
-          title={showArchived ? "Archived threads" : "Conversations"}
-          icon={MessageSquare}
-          className="comm-list-panel"
-        >
-          {filteredConversations.length ? (
-            filteredConversations.map((conv) => {
-              const stu = db.students.find((s) => s.id === conv.studentId);
-              const cls = stu ? classInfo(db, stu.classId) : null;
-              const isSelected = conv.id === activeConv?.id;
-              return (
-                <button
-                  type="button"
-                  key={conv.id}
-                  className={"mini-row comm-thread-btn " + (isSelected ? "is-selected" : "")}
-                  onClick={() => {
-                    run(communicationService.markRead(conv.id));
-                    navigate(`/teacher/communication/${conv.id}`);
-                  }}
-                >
-                  <StudentAvatar name={conv.guardianName} index={stu?.roll || 0} />
-                  <span>
-                    <strong>{conv.guardianName}</strong>
-                    <small>
-                      {stu?.name} ({cls?.label})
-                    </small>
-                    <small className="comm-preview">{conv.lastMessage}</small>
-                  </span>
-                  <div className="comm-thread-meta">
-                    <small>{displayDate(conv.lastMessageAt)}</small>
-                    {conv.unreadCount > 0 && (
-                      <StatusBadge tone="blue">{conv.unreadCount}</StatusBadge>
-                    )}
-                  </div>
-                </button>
-              );
-            })
-          ) : (
-            <EmptyState
-              title="No conversations"
-              detail="Start a conversation with an authorised guardian."
-            />
-          )}
-        </Panel>
-
-        <Panel
-          title={activeConv ? activeConv.subject : "Select a conversation"}
-          className="comm-detail-panel"
-          action={
-            activeConv && (
-              <div className="actions">
-                {conversationId && (
-                  <Link
-                    className="btn mobile-back-btn"
-                    to="/teacher/communication"
-                  >
-                    <ArrowLeft size={15} />
-                    Back
-                  </Link>
-                )}
-                <Button
-                  icon={Archive}
-                  onClick={() =>
-                    run(
-                      communicationService.archiveConversation(
-                        activeConv.id,
-                        !activeConv.archived,
-                      ),
-                      activeConv.archived
-                        ? "Conversation restored"
-                        : "Conversation archived",
-                    )
-                  }
-                >
-                  {activeConv.archived ? "Restore" : "Archive"}
-                </Button>
-              </div>
-            )
-          }
-        >
-          {activeConv && activeStudent ? (
-            <div className="comm-thread-body">
-              <div className="comm-student-strip">
-                <div>
-                  <strong>{activeConv.guardianName}</strong>{" "}
-                  <small className="muted">
-                    ({activeGuardian?.relationship || "Guardian"} of{" "}
-                    {activeStudent.name} · {activeClass?.label})
-                  </small>
-                </div>
-                <div className="actions">
-                  <StatusBadge tone="neutral">
-                    Attendance{" "}
-                    {pct(
-                      attendanceStats(
-                        db,
-                        activeStudent.classId,
-                        activeStudent.id,
-                      ),
-                    )}
-                  </StatusBadge>
-                  <Link
-                    className="text-btn"
-                    to={`/teacher/performance/student/${activeStudent.id}`}
-                  >
-                    Student progress
-                  </Link>
-                </div>
-              </div>
-
-              <div className="comm-messages">
-                {activeMessages.length ? (
-                  activeMessages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className={
-                        "comm-bubble " +
-                        (msg.senderRole === "teacher" ? "is-teacher" : "is-parent")
-                      }
-                    >
-                      <div className="actions between">
-                        <strong>{msg.senderName}</strong>
-                        <small>{displayDate(msg.sentAt)}</small>
-                      </div>
-                      <p>{msg.text}</p>
-                      {msg.attachments?.length > 0 && (
-                        <FilesList files={msg.attachments} />
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <EmptyState
-                    title="No messages yet"
-                    detail="Choose a template or write a message below."
-                  />
-                )}
-              </div>
-
-              {!activeConv.archived && (
-                <form
-                  className="comm-composer"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    setBusy(true);
-                    const ok = await run(
-                      communicationService.sendMessage(activeConv.id, {
-                        text: composerText,
-                        attachments: composerFiles,
-                      }),
-                      "Simulated message recorded locally",
-                    );
-                    if (ok) {
-                      setComposerText("");
-                      setComposerFiles([]);
-                      setTemplateId("");
-                    }
-                    setBusy(false);
-                  }}
-                >
-                  <div className="comm-composer-tools">
-                    <SelectInput
-                      label="Message template"
-                      value={templateId}
-                      onChange={(tid) => {
-                        setTemplateId(tid);
-                        const tpl = (db.messageTemplates || []).find(
-                          (t) => t.id === tid,
-                        );
-                        if (tpl) setComposerText(tpl.body);
-                      }}
-                      options={[
-                        ["", "Insert template…"],
-                        ...(db.messageTemplates || []).map((t) => [
-                          t.id,
-                          t.title,
-                        ]),
-                      ]}
-                    />
-                    <FileUpload
-                      label="Attachment"
-                      accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx"
-                      onChange={async (e) => {
-                        const selected = Array.from(e.target.files || []);
-                        e.target.value = "";
-                        if (!selected.length) return;
-                        try {
-                          const files = await uploadFiles(selected, {
-                            folder: "mta-erp/communication",
-                          });
-                          setComposerFiles((prev) => [...prev, ...files]);
-                        } catch (err) {
-                          notify(err.message, true);
-                        }
-                      }}
-                    />
-                  </div>
-                  {composerFiles.length > 0 && (
-                    <FilesList
-                      files={composerFiles}
-                      onRemove={(fid) =>
-                        setComposerFiles((prev) =>
-                          prev.filter((f) => f.id !== fid),
-                        )
-                      }
-                    />
-                  )}
-                  <textarea
-                    rows="3"
-                    value={composerText}
-                    onChange={(e) => setComposerText(e.target.value)}
-                    placeholder="Write a respectful, education-focused message to the parent/guardian…"
-                  />
-                  <div className="actions end">
-                    <Button
-                      icon={Save}
-                      disabled={busy}
-                      onClick={() =>
-                        run(
-                          communicationService.saveDraft(
-                            activeConv.id,
-                            composerText,
-                          ),
-                          "Message draft saved",
-                        )
-                      }
-                    >
-                      Save draft
-                    </Button>
-                    <Button
-                      type="submit"
-                      kind="primary"
-                      icon={Send}
-                      disabled={busy || !composerText.trim()}
-                    >
-                      Record message
-                    </Button>
-                  </div>
-                </form>
-              )}
-            </div>
-          ) : (
-            <EmptyState
-              title="No conversation selected"
-              detail="Select an existing conversation or start a new one."
-            />
-          )}
-        </Panel>
-      </div>
-
-      {newOpen && (
-        <Modal
-          title="Start conversation with guardian"
-          onClose={() => setNewOpen(false)}
-        >
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setBusy(true);
-              if (
-                await run(
-                  communicationService.openOrCreateConversation({
-                    studentId: newStudentId,
-                    subject: newSubject,
-                  }),
-                  "Conversation opened",
-                )
-              ) {
-                setNewOpen(false);
-              }
-              setBusy(false);
+        <FilterDropdown
+          label="Section"
+          value={section}
+          onChange={setSection}
+          options={sectionOptions}
+        />
+        {hasFilters && (
+          <Button
+            onClick={() => {
+              setQ("");
+              setClassGrade("");
+              setSection("");
             }}
           >
-            <Field label="Authorised student & guardian">
-              <SelectInput
-                label="Authorised student & guardian"
-                value={newStudentId}
-                onChange={setNewStudentId}
-                options={guardians.map((g) => [
-                  g.studentId,
-                  `${g.student.name} (${g.classInfo.label}) — ${g.guardianName}`,
-                ])}
-              />
-            </Field>
-            <Field label="Topic / subject">
-              <input
-                required
-                value={newSubject}
-                onChange={(e) => setNewSubject(e.target.value)}
-                placeholder="e.g. Homework follow-up or PTM schedule"
-              />
-            </Field>
-            <div className="actions end">
-              <Button onClick={() => setNewOpen(false)}>Cancel</Button>
-              <Button type="submit" kind="primary" disabled={busy}>
-                Open conversation
-              </Button>
-            </div>
-          </form>
-        </Modal>
+            Reset
+          </Button>
+        )}
+      </div>
+
+      {filtered.length ? (
+        <>
+          {/* Desktop & Tablet Table View */}
+          <Panel
+            title={`Parent contact directory (${filtered.length})`}
+            icon={Users}
+            className="contact-desktop-only"
+          >
+            <table className="data-table contact-table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Class &amp; Roll No.</th>
+                  <th>Parent / Guardian</th>
+                  <th>Mobile Number</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((entry, idx) => {
+                  const activeContact = pickContact(entry);
+                  const { phone } = activeContact;
+                  return (
+                    <tr key={entry.student.id}>
+                      <td>
+                        <div className="student-name">
+                          <StudentAvatar
+                            name={entry.student.name}
+                            index={idx}
+                            photo={entry.student.photo}
+                          />
+                          <b>{entry.student.name}</b>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="contact-cell-stack">
+                          <strong>
+                            {formatClassTitle(entry.classInfo.label)}
+                          </strong>
+                          <small className="muted">
+                            Roll {String(entry.student.roll).padStart(2, "0")}
+                          </small>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="contact-cell-stack">
+                          <div className="actions">
+                            <strong>{activeContact.guardianName}</strong>
+                            <StatusBadge tone="neutral">
+                              {activeContact.relationship}
+                            </StatusBadge>
+                          </div>
+                          <GuardianSelector
+                            entry={entry}
+                            selectedContact={activeContact}
+                            onSelect={handleSelectGuardian}
+                          />
+                        </div>
+                      </td>
+                      <td>
+                        {phone.status === "valid" ? (
+                          <span className="contact-phone-num">
+                            {phone.display}
+                          </span>
+                        ) : (
+                          <div className="contact-missing-note">
+                            <span className="contact-warning-line">
+                              <AlertTriangle size={14} />
+                              {phone.status === "missing"
+                                ? "Contact number not available"
+                                : `Invalid number (${phone.display})`}
+                            </span>
+                            <small>
+                              Contact school administration for an update.
+                            </small>
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <ContactActionButtons
+                          contact={activeContact}
+                          session={session}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </Panel>
+
+          {/* Mobile Native Contact Cards View */}
+          <div className="contact-mobile-only">
+            {filtered.map((entry, idx) => {
+              const activeContact = pickContact(entry);
+              const { phone } = activeContact;
+              return (
+                <article className="contact-mobile-card" key={entry.student.id}>
+                  <div className="contact-mobile-head">
+                    <StudentAvatar
+                      name={entry.student.name}
+                      index={idx}
+                      photo={entry.student.photo}
+                    />
+                    <div className="contact-mobile-title">
+                      <strong>{entry.student.name}</strong>
+                      <small className="muted">
+                        {formatClassTitle(entry.classInfo.label)} · Roll{" "}
+                        {String(entry.student.roll).padStart(2, "0")}
+                      </small>
+                    </div>
+                  </div>
+
+                  <div className="contact-mobile-meta">
+                    <div className="contact-mobile-guardian-row">
+                      <span>{activeContact.guardianName}</span>
+                      <StatusBadge tone="neutral">
+                        {activeContact.relationship}
+                      </StatusBadge>
+                    </div>
+
+                    <GuardianSelector
+                      entry={entry}
+                      selectedContact={activeContact}
+                      onSelect={handleSelectGuardian}
+                    />
+
+                    {phone.status === "valid" ? (
+                      <div className="contact-phone-num">{phone.display}</div>
+                    ) : (
+                      <div className="contact-missing-note">
+                        <span className="contact-warning-line">
+                          <AlertTriangle size={14} />
+                          {phone.status === "missing"
+                            ? "Contact number not available"
+                            : `Invalid number (${phone.display})`}
+                        </span>
+                        <small>
+                          Contact school administration for an update.
+                        </small>
+                      </div>
+                    )}
+                  </div>
+
+                  <ContactActionButtons
+                    contact={activeContact}
+                    session={session}
+                    mobile
+                  />
+                </article>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <Panel>
+          <EmptyState
+            title="No matching parent contacts"
+            detail={
+              hasFilters
+                ? "Adjust your search or class/section filters."
+                : "No active students are currently assigned to your classes."
+            }
+          />
+        </Panel>
       )}
     </>
   );
 }
-
-export { FileText };

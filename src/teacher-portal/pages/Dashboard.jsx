@@ -131,9 +131,6 @@ export default function Dashboard() {
   const pendingLeave = (db.leaveApplications || []).filter((a) =>
     ["Submitted", "Under Review"].includes(a.status),
   );
-  const unreadConversations = (db.conversations || []).filter(
-    (c) => !c.archived && c.unreadCount > 0,
-  );
   const upcomingPtms = (db.parentTeacherMeetings || []).filter(
     (m) => m.status === "Scheduled" && m.meetingDate >= date,
   );
@@ -229,9 +226,9 @@ export default function Dashboard() {
     ],
     [
       MessageSquare,
-      "Unread messages",
-      unreadConversations.length,
-      "/teacher/communication",
+      "Scheduled PTMs",
+      upcomingPtms.length,
+      "/teacher/communication/meetings",
       "teal",
     ],
   ];
@@ -271,8 +268,8 @@ export default function Dashboard() {
     ],
     [
       MessageSquare,
-      "View parent messages",
-      `${unreadConversations.length} unread · ${upcomingPtms.length} upcoming PTMs`,
+      "Parent communication",
+      `Contact parents · ${upcomingPtms.length} upcoming PTMs`,
       "/teacher/communication",
       "teal",
     ],
@@ -626,27 +623,21 @@ export default function Dashboard() {
         </Panel>
 
         <Panel
-          title="Parent messages & upcoming PTMs"
+          title="Parent contact directory & upcoming PTMs"
           icon={MessageSquare}
           action={
             <Link className="text-btn" to="/teacher/communication">
-              Inbox
+              Directory
             </Link>
           }
         >
-          {unreadConversations.slice(0, 2).map((conv) => (
-            <Link
-              key={conv.id}
-              to={`/teacher/communication/${conv.id}`}
-              className="mini-row"
-            >
-              <span>
-                <strong>{conv.guardianName}</strong>
-                <small>{conv.lastMessage}</small>
-              </span>
-              <StatusBadge tone="blue">{conv.unreadCount} unread</StatusBadge>
-            </Link>
-          ))}
+          <Link to="/teacher/communication" className="mini-row">
+            <span>
+              <strong>Open Parent Contact Directory</strong>
+              <small>Call or WhatsApp guardians of assigned students</small>
+            </span>
+            <ChevronRight size={16} />
+          </Link>
           {upcomingPtms.slice(0, 2).map((ptm) => (
             <Link
               key={ptm.id}
@@ -662,10 +653,10 @@ export default function Dashboard() {
               <StatusBadge>Scheduled</StatusBadge>
             </Link>
           ))}
-          {!unreadConversations.length && !upcomingPtms.length && (
+          {!upcomingPtms.length && (
             <EmptyState
-              title="No unread messages or PTMs"
-              detail="Parent conversations and meetings appear here."
+              title="No upcoming PTMs"
+              detail="Scheduled parent-teacher meetings appear here."
             />
           )}
         </Panel>

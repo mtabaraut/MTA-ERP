@@ -154,13 +154,15 @@ export async function registerPerson(role, input) {
       unique(list, "admission", profile.admission);
       profile.admissionDate = input.admissionDate || today();
       enrol(db, profile, input);
-      if (input.guardianName)
+      if (input.guardianName || input.phone)
         db.guardianRelationships.push({
           id: uid(),
           studentId: profile.id,
           classId: profile.classId,
-          guardianName: input.guardianName,
+          guardianName: input.guardianName || input.fatherName || input.motherName || "Guardian",
           relationship: input.relationship || "Guardian",
+          phone: input.phone || "",
+          isPrimary: true,
           channelLabel: "School Parent Channel",
         });
     } else {
@@ -239,20 +241,35 @@ export function editPerson(role, id, input, reason) {
       );
     Object.assign(row, fields);
     if (role === "student") {
-      const guardian = db.guardianRelationships.find((g) => g.studentId === id);
+      db.guardianRelationships
+        .filter((g) => g.studentId === id)
+        .forEach((g) => {
+          g.classId = row.classId;
+        });
+      const guardian =
+        db.guardianRelationships.find(
+          (g) => g.studentId === id && g.isPrimary !== false,
+        ) || db.guardianRelationships.find((g) => g.studentId === id);
       if (guardian)
         Object.assign(guardian, {
           classId: row.classId,
-          guardianName: row.guardianName || guardian.guardianName,
+          guardianName:
+            row.guardianName !== undefined
+              ? row.guardianName
+              : guardian.guardianName,
           relationship: row.relationship || guardian.relationship,
+          phone: row.phone !== undefined ? row.phone : guardian.phone,
+          isPrimary: true,
         });
-      else if (row.guardianName)
+      else if (row.guardianName || row.phone)
         db.guardianRelationships.push({
           id: uid(),
           studentId: id,
           classId: row.classId,
-          guardianName: row.guardianName,
+          guardianName: row.guardianName || "Guardian",
           relationship: row.relationship || "Guardian",
+          phone: row.phone || "",
+          isPrimary: true,
           channelLabel: "School Parent Channel",
         });
     }
@@ -371,9 +388,9 @@ function saveAcademic(db, type, input, existing) {
     );
     check(
       (!r.vacationStart && !r.vacationEnd) ||
-        (isDate(r.vacationStart) &&
-          isDate(r.vacationEnd) &&
-          r.vacationEnd >= r.vacationStart),
+      (isDate(r.vacationStart) &&
+        isDate(r.vacationEnd) &&
+        r.vacationEnd >= r.vacationStart),
       "Choose a valid vacation date range.",
     );
     unique(peers, "name", r.name);
@@ -480,11 +497,11 @@ function saveAcademic(db, type, input, existing) {
     r.period = Number(r.period);
     check(
       r.teacherId &&
-        r.day >= 1 &&
-        r.day <= 6 &&
-        r.period > 0 &&
-        r.start &&
-        r.end > r.start,
+      r.day >= 1 &&
+      r.day <= 6 &&
+      r.period > 0 &&
+      r.start &&
+      r.end > r.start,
       "Choose a teacher, weekday, period and valid start/end times.",
     );
     check(
@@ -498,7 +515,7 @@ function saveAcademic(db, type, input, existing) {
             (r.classId && p.classId === r.classId) ||
             (r.room &&
               (p.room || db.classes.find((c) => c.id === p.classId)?.room) ===
-                r.room)),
+              r.room)),
       ),
       "Timetable conflict for the teacher, class or room.",
     );
@@ -723,7 +740,7 @@ export function archiveRecord(type, id, reason) {
     const actor = requireAdmin(db);
     check(
       [...managedTypes, ...Object.values(tables)].includes(type) &&
-        reason?.trim(),
+      reason?.trim(),
       "Enter a reason to archive this record.",
     );
     const row = ref(db, type, id),
@@ -777,7 +794,7 @@ export function review(type, id, decision, remarks, correction = {}) {
     const actor = requireAdmin(db);
     check(
       approvalTypes[type] &&
-        ["Approve", "Reject", "Request changes"].includes(decision),
+      ["Approve", "Reject", "Request changes"].includes(decision),
       "Choose a review decision.",
     );
     check(remarks?.trim(), "Add your review remarks.");
@@ -818,9 +835,9 @@ export function review(type, id, decision, remarks, correction = {}) {
         const sub = ref(db, "teachers", correction.substituteId);
         check(
           sub.id !== r.teacherId &&
-            db.users.some(
-              (u) => u.profileId === sub.id && u.status === "Active",
-            ),
+          db.users.some(
+            (u) => u.profileId === sub.id && u.status === "Active",
+          ),
           "Choose another active teacher.",
         );
         check(
@@ -997,7 +1014,7 @@ export function correctAttendance(type, id, input, reason) {
     if (type === "attendance") {
       check(
         Object.hasOwn(row.marks, input.studentId) &&
-          ["Present", "Absent", "Late"].includes(input.status),
+        ["Present", "Absent", "Late"].includes(input.status),
         "Choose a student and a valid attendance mark.",
       );
       row.marks[input.studentId] = input.status;
@@ -1083,14 +1100,14 @@ export function updateAccount(id, input, reason) {
     );
     check(
       ["Active", "Inactive"].includes(input.status) &&
-        Array.isArray(input.permissions),
+      Array.isArray(input.permissions),
       "Choose account settings.",
     );
     const role = input.role || u.role;
     if (role !== u.role) {
       check(
         ["teacher", "clerk"].includes(role) &&
-          ["teacher", "clerk"].includes(u.role),
+        ["teacher", "clerk"].includes(u.role),
         "Only staff accounts can change between teacher and clerk roles.",
       );
       const original = ref(db, tables[u.role], u.profileId);
@@ -1186,9 +1203,9 @@ export function publishResults(id, reason) {
       exam = ref(db, "examinations", id);
     check(
       reason?.trim() &&
-        db.marksSubmissions.some(
-          (s) => s.examId === id && s.status === "Approved",
-        ),
+      db.marksSubmissions.some(
+        (s) => s.examId === id && s.status === "Approved",
+      ),
       "Approve the marks and enter a publication reason first.",
     );
     check(!exam.publishedAt, "These results are already published.");
@@ -1216,17 +1233,17 @@ export function correctMark(id, scores, reason) {
       "A reason and a present student mark are required.",
     );
     const components = db.assessmentComponents.filter(
-        (c) => c.examId === mark.examId,
-      ),
+      (c) => c.examId === mark.examId,
+    ),
       clean = {};
     for (const c of components) {
       const v = scores[c.id];
       check(
         v !== "" &&
-          v != null &&
-          Number.isFinite(Number(v)) &&
-          Number(v) >= 0 &&
-          Number(v) <= c.maxMarks,
+        v != null &&
+        Number.isFinite(Number(v)) &&
+        Number(v) >= 0 &&
+        Number(v) <= c.maxMarks,
         "Enter valid marks for " + c.name,
       );
       clean[c.id] = Number(v);
@@ -1254,9 +1271,9 @@ export function recordStaffAttendance(input) {
       staff = teacher || db.clerks.find((c) => c.id === input.staffId);
     check(
       staff &&
-        isDate(input.date) &&
-        input.date <= today() &&
-        input.reason?.trim(),
+      isDate(input.date) &&
+      input.date <= today() &&
+      input.reason?.trim(),
       "Choose an employee, a date up to today and a reason.",
     );
     const row = db.staffAttendance.find(
@@ -1294,9 +1311,9 @@ export function submitClerkLeave(clerkId, input) {
     ref(db, "leaveTypes", input.leaveTypeId);
     check(
       isDate(input.startDate) &&
-        isDate(input.endDate) &&
-        input.endDate >= input.startDate &&
-        input.reason?.trim(),
+      isDate(input.endDate) &&
+      input.endDate >= input.startDate &&
+      input.reason?.trim(),
       "Enter valid dates and a reason.",
     );
     check(

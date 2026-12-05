@@ -34,8 +34,10 @@ import {
   leaveService,
 } from "../src/teacher-portal/services/leaveService.js";
 import {
-  communicationService,
+  canInitiateExternalContact,
   getAuthorisedGuardians,
+  getParentDirectory,
+  normalizeParentPhone,
 } from "../src/teacher-portal/services/communicationService.js";
 import { meetingService } from "../src/teacher-portal/services/meetingService.js";
 import { payrollService } from "../src/teacher-portal/services/payrollService.js";
@@ -351,59 +353,6 @@ test("tasks progress, submission workflow, derived overdue and permission bounda
   await assert.rejects(
     taskService.updateProgress("task-1", { progressPercent: 50 }),
   );
-  // Management-assigned tasks cannot be edited, deleted, or self-completed
-  await assert.rejects(
-    taskService.updateCustomTask("task-0", { title: "Blocked", deadline: today() }),
-  );
-  await assert.rejects(taskService.completeCustomTask("task-0"));
-  await assert.rejects(taskService.deleteCustomTask("task-0"));
-
-  // Teacher-created custom task lifecycle
-  await assert.rejects(
-    taskService.createCustomTask({ title: "", deadline: today() }),
-  );
-  const db3 = await taskService.createCustomTask({
-    title: "Prepare Optics Viva Questions",
-    department: "Classroom Prep",
-    priority: "High",
-    deadline: dayOffset(4),
-    classId: db2.classes[0].id,
-    description: "Short conceptual viva bank for Physics.",
-  });
-  const customTask = db3.tasks.find(
-    (t) => t.title === "Prepare Optics Viva Questions",
-  );
-  assert.ok(customTask);
-  assert.equal(customTask.isCustom, true);
-  assert.equal(customTask.status, "Pending");
-
-  await assert.rejects(
-    taskService.submitWork(customTask.id, { completionNotes: "Blocked" }),
-  );
-  await taskService.updateCustomTask(customTask.id, {
-    title: "Prepare Optics & Ray Diagram Viva Questions",
-    priority: "Urgent",
-    deadline: dayOffset(5),
-  });
-  assert.equal(
-    readStore().tasks.find((t) => t.id === customTask.id).priority,
-    "Urgent",
-  );
-
-  await taskService.completeCustomTask(customTask.id, {
-    completionNotes: "Finalised 25 conceptual questions.",
-  });
-  assert.equal(
-    readStore().tasks.find((t) => t.id === customTask.id).status,
-    "Completed",
-  );
-  await taskService.reopenCustomTask(customTask.id);
-  assert.equal(
-    readStore().tasks.find((t) => t.id === customTask.id).status,
-    "In Progress",
-  );
-  await taskService.deleteCustomTask(customTask.id);
-  assert.ok(!readStore().tasks.some((t) => t.id === customTask.id));
 });
 
 test("staff attendance check-in/out rules and correction requests", async () => {
@@ -511,28 +460,44 @@ test("leave balance calculation, overlap validation, timetable integration and c
   assert.ok(events.some((e) => e.id.startsWith("cal-leave-leave-0")));
 });
 
-test("parent communication authorisation, drafts, PTMs, read-only payroll and reports", async () => {
+test("parent contact directory, phone normalisation, PTM sync, read-only payroll and reports", async () => {
+  // Phone normalisation rules (+91 Indian default vs international codes vs invalid/missing)
+  const ind = normalizeParentPhone("98101 00101");
+  assert.equal(ind.status, "valid");
+  assert.equal(ind.telHref, "tel:+919810100101");
+  assert.equal(ind.whatsappUrl, "https://wa.me/919810100101");
+
+  const indZero = normalizeParentPhone("098101-00102");
+  assert.equal(indZero.whatsappUrl, "https://wa.me/919810100102");
+
+  const intl = normalizeParentPhone("+44 7700-900123");
+  assert.equal(intl.status, "valid");
+  assert.equal(intl.telHref, "tel:+447700900123");
+  assert.equal(intl.whatsappUrl, "https://wa.me/447700900123");
+
+  assert.equal(normalizeParentPhone("").status, "missing");
+  assert.equal(normalizeParentPhone("9810").status, "invalid");
+  assert.equal(normalizeParentPhone("abc").status, "invalid");
+
   const db0 = readStore();
+  const dir = getParentDirectory(db0);
+  assert.equal(dir.summary.totalStudents, db0.students.length);
+  assert.ok(dir.summary.availableContacts > 0);
+  assert.ok(dir.summary.missingContacts >= 2);
+  // Multi-guardian contact stays on one student row rather than duplicating students
+  const multi = dir.entries.find((e) => e.student.id === "s-0-0");
+  assert.ok(multi && multi.contacts.length > 1);
+  assert.equal(
+    canInitiateExternalContact({ contact: multi.primaryContact, session: { mode: "Preview" } }),
+    false,
+  );
+  assert.equal(
+    canInitiateExternalContact({ contact: multi.primaryContact, session: { role: "teacher" } }),
+    true,
+  );
+
   const guardians = getAuthorisedGuardians(db0);
-  assert.ok(guardians.length > 0);
-  await assert.rejects(
-    communicationService.openOrCreateConversation({
-      studentId: "unauthorised-student",
-      subject: "Blocked",
-    }),
-  );
-  await communicationService.saveDraft("conv-0", "Draft note for parent");
-  assert.equal(
-    readStore().conversations.find((c) => c.id === "conv-0").draftText,
-    "Draft note for parent",
-  );
-  const db1 = await communicationService.sendMessage("conv-0", {
-    text: "Please review worksheet 3.",
-  });
-  assert.equal(
-    db1.conversations.find((c) => c.id === "conv-0").draftText,
-    "",
-  );
+  assert.equal(guardians.length, db0.students.length);
   const db2 = await meetingService.createMeeting({
     studentId: guardians[0].studentId,
     title: "Progress Check-In",

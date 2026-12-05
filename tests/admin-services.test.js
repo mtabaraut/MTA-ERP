@@ -22,6 +22,10 @@ import { marksService } from "../src/teacher-portal/services/marksService.js";
 import { leaveService } from "../src/teacher-portal/services/leaveService.js";
 import { syllabusService } from "../src/teacher-portal/services/syllabusService.js";
 import { getCalendarEvents } from "../src/teacher-portal/services/calendarService.js";
+import {
+  canInitiateExternalContact,
+  getParentDirectory,
+} from "../src/teacher-portal/services/communicationService.js";
 import { today, dayOffset, weekday } from "../src/shared/utils/dates.js";
 
 class Storage {
@@ -466,4 +470,101 @@ test("An initial teaching allocation and account are created atomically", async 
     readTeacherWorkspace().teacherAssignments[0].classId,
     input.classId,
   );
+});
+
+test("Parent Contact Directory syncs live with Admin registration, edits, transfers, archiving and teacher access", async () => {
+  const { teacher, cls, subject, assignment } = await classroom();
+  const otherTeacher = await registerPerson("teacher", { name: "Unrelated Teacher" });
+  const stuWithPhone = await registerPerson("student", {
+    name: "Nikhil Sharma",
+    classId: cls,
+    guardianName: "Mr. Ramesh Sharma",
+    relationship: "Father",
+    phone: "9810554321",
+  });
+  const stuMissingPhone = await registerPerson("student", {
+    name: "Kavya Verma",
+    classId: cls,
+    guardianName: "Mrs. Sunita Verma",
+    relationship: "Mother",
+  });
+
+  // Assigned teacher sees both active students and live Call/WhatsApp links
+  await signIn(teacher);
+  let dir = getParentDirectory(readTeacherWorkspace());
+  const nikhil = dir.entries.find((e) => e.student.id === stuWithPhone.profileId);
+  const kavya = dir.entries.find((e) => e.student.id === stuMissingPhone.profileId);
+  assert.ok(nikhil);
+  assert.equal(nikhil.primaryContact.guardianName, "Mr. Ramesh Sharma");
+  assert.equal(nikhil.primaryContact.phone.telHref, "tel:+919810554321");
+  assert.equal(nikhil.primaryContact.phone.whatsappUrl, "https://wa.me/919810554321");
+  assert.ok(kavya);
+  assert.equal(kavya.primaryContact.phone.status, "missing");
+  assert.equal(canInitiateExternalContact({ contact: kavya.primaryContact }), false);
+
+  // Admin updates parent name & phone -> Teacher directory updates automatically
+  await admin();
+  await editPerson(
+    "student",
+    stuWithPhone.profileId,
+    {
+      name: "Nikhil Sharma",
+      classId: cls,
+      guardianName: "Mrs. Asha Sharma",
+      relationship: "Mother",
+      phone: "+91 9810998877",
+    },
+    "Updated primary guardian and mobile number",
+  );
+  await signIn(teacher);
+  dir = getParentDirectory(readTeacherWorkspace());
+  const updated = dir.entries.find((e) => e.student.id === stuWithPhone.profileId);
+  assert.equal(updated.primaryContact.guardianName, "Mrs. Asha Sharma");
+  assert.equal(updated.primaryContact.relationship, "Mother");
+  assert.equal(updated.primaryContact.phone.telHref, "tel:+919810998877");
+  assert.equal(updated.primaryContact.phone.whatsappUrl, "https://wa.me/919810998877");
+
+  // Preview Mode blocks external contact actions
+  await admin();
+  await authService.openTeacher(teacher.profileId, "Preview");
+  assert.equal(
+    canInitiateExternalContact({
+      contact: updated.primaryContact,
+      session: authService.getSession(),
+    }),
+    false,
+  );
+  authService.exitContext();
+
+  // Unassigned teacher cannot access unrelated class contacts
+  await signIn(otherTeacher);
+  assert.equal(getParentDirectory(readTeacherWorkspace()).entries.length, 0);
+
+  // Transferring student to another class or removing class assignment removes access cleanly
+  await admin();
+  const otherCls = await saveRecord("classes", {
+    name: "XI",
+    sectionId: "section-B",
+    capacity: 25,
+  });
+  await editPerson(
+    "student",
+    stuMissingPhone.profileId,
+    { name: "Kavya Verma", classId: otherCls },
+    "Section transfer",
+  );
+  await signIn(teacher);
+  dir = getParentDirectory(readTeacherWorkspace());
+  assert.equal(
+    dir.entries.some((e) => e.student.id === stuMissingPhone.profileId),
+    false,
+  );
+
+  // Removing teacher assignment removes remaining contacts
+  await admin();
+  await archiveRecord("teacherAssignments", assignment, "Allocation ended");
+  await signIn(teacher);
+  assert.equal(getParentDirectory(readTeacherWorkspace()).entries.length, 0);
+  // Prevent unused import lint on subject
+  assert.ok(subject);
 });

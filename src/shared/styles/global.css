@@ -1197,6 +1197,10 @@ select {
   font-size: 0.76rem;
   font-weight: 620;
 }
+.avatar-photo {
+  object-fit: cover;
+  display: block;
+}
 .tone-0 {
   background: #e7eefb;
   color: #416497;
@@ -3190,88 +3194,169 @@ select {
   font-size: 1.25rem;
 }
 
-.comm-shell {
+/* Parent Contact Directory */
+.contact-summary-bar {
   display: grid;
-  grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.55fr);
-  gap: 16px;
-  align-items: start;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
 }
-.comm-thread-btn {
-  align-items: flex-start;
+.contact-summary-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
 }
-.comm-thread-btn.is-selected {
-  background: var(--soft);
+.contact-summary-item small {
+  color: var(--muted);
+  font-size: 0.8rem;
 }
-.comm-thread-btn > .initials {
-  flex: 0 0 35px;
+.contact-summary-item strong {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
 }
-.comm-thread-btn > span:not(.initials) {
-  flex: 1;
-  min-width: 0;
+.contact-desktop-only {
+  display: block;
 }
-.comm-preview {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.comm-thread-meta {
-  display: grid;
-  justify-items: end;
-  gap: 4px;
-  flex-shrink: 0;
-}
-.mobile-back-btn {
+.contact-mobile-only {
   display: none;
 }
-.comm-thread-body {
-  display: grid;
-  gap: 0;
+.contact-table tbody tr:hover {
+  background: var(--hover);
 }
-.comm-student-strip {
+.contact-cell-stack {
+  display: grid;
+  gap: 3px;
+}
+.contact-guardian-select {
+  margin-top: 2px;
+  max-width: 240px;
+  padding: 5px 8px;
+  font-size: 0.78rem;
+  min-height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--text);
+}
+.contact-phone-num {
+  font-size: 0.88rem;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.contact-missing-note {
+  display: grid;
+  gap: 2px;
+}
+.contact-missing-note small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.contact-warning-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #b45309;
+  font-size: 0.8rem;
+  font-weight: 580;
+}
+[data-theme="dark"] .contact-warning-line {
+  color: #fbbf24;
+}
+.contact-actions {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.contact-call-btn {
+  border-color: var(--primary);
+  color: var(--link);
+  background: transparent;
+  min-height: 38px;
+  white-space: nowrap;
+}
+.contact-call-btn:hover:not(:disabled) {
+  background: var(--soft);
+  border-color: var(--link);
+}
+[data-theme="dark"] .contact-call-btn {
+  border-color: #60a5fa;
+  color: #93c5fd;
+}
+[data-theme="dark"] .contact-call-btn:hover:not(:disabled) {
+  background: var(--soft);
+}
+.contact-wa-btn {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #fff;
+  min-height: 38px;
+  white-space: nowrap;
+}
+.contact-wa-btn:hover:not(:disabled) {
+  background: #15803d;
+  border-color: #15803d;
+  color: #fff;
+}
+.contact-call-btn:disabled,
+.contact-wa-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.contact-mobile-card {
+  display: grid;
+  gap: 12px;
+  padding: 15px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.contact-mobile-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.contact-mobile-title {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.contact-mobile-title strong {
+  font-size: 0.96rem;
+}
+.contact-mobile-meta {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.contact-mobile-guardian-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 19px;
-  background: var(--hover);
-  border-bottom: 1px solid var(--border);
-  font-size: 0.85rem;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+  font-weight: 560;
 }
-.comm-messages {
-  padding: 16px 19px;
-  display: grid;
-  gap: 10px;
-  max-height: 400px;
-  overflow-y: auto;
-}
-.comm-bubble {
-  padding: 11px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  max-width: 88%;
-  display: grid;
-  gap: 4px;
-}
-.comm-bubble.is-teacher {
-  margin-left: auto;
-  background: var(--soft);
-}
-.comm-bubble.is-parent {
-  margin-right: auto;
-  background: var(--page);
-}
-.comm-composer {
-  padding: 14px 19px 18px;
-  border-top: 1px solid var(--border);
-  display: grid;
-  gap: 10px;
-}
-.comm-composer-tools {
+.contact-mobile-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  align-items: end;
+}
+.contact-mobile-actions .btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
 }
 
 .payslip-sheet {
@@ -3335,20 +3420,20 @@ select {
 }
 
 @media (max-width: 767px) {
-  .comm-shell {
+  .contact-summary-bar {
     grid-template-columns: 1fr;
+    gap: 8px;
   }
-  .comm-shell:not(.mobile-detail-open) .comm-detail-panel {
+  .contact-desktop-only {
     display: none;
   }
-  .comm-shell.mobile-detail-open .comm-list-panel {
-    display: none;
+  .contact-mobile-only {
+    display: grid;
+    gap: 12px;
   }
-  .mobile-back-btn {
-    display: inline-flex;
-  }
-  .comm-composer-tools {
-    grid-template-columns: 1fr;
+  .contact-guardian-select {
+    max-width: 100%;
+    width: 100%;
   }
   .payslip-header,
   .payslip-net-bar {

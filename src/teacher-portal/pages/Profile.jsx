@@ -296,7 +296,7 @@ export function Settings() {
           ["calendar", "Academic calendar reminders"],
           ["tasks", "Assigned tasks & deadlines"],
           ["leave", "Leave approval updates"],
-          ["communication", "Parent messages & PTMs"],
+          ["communication", "Parent contact & PTM reminders"],
           ["staffAttendance", "Staff attendance corrections"],
         ].map(([k, label]) => (
           <div className="setting-row" key={k}>

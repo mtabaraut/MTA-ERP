@@ -195,20 +195,7 @@ export function buildDerivedNotifications(db) {
       );
     });
 
-  // Phase 3: Unread parent communication & upcoming PTMs
-  (db.conversations || [])
-    .filter((c) => !c.archived && c.unreadCount > 0)
-    .forEach((c) => {
-      add(
-        `notif-msg-${c.id}`,
-        "Communication",
-        `Parent message from ${c.guardianName}`,
-        c.lastMessage,
-        `/teacher/communication/${c.id}`,
-        c.lastMessageAt?.slice(0, 10) || date,
-      );
-    });
-
+  // Phase 3: Upcoming PTMs
   (db.parentTeacherMeetings || [])
     .filter(
       (m) =>

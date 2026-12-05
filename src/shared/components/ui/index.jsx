@@ -241,11 +241,15 @@ export function ProgressBar({ value, label = "Progress" }) {
   );
 }
 
-export function Avatar({ name, index = 0 }) {
+export function Avatar({ name = "", index = 0, photo }) {
+  if (photo) {
+    return <img src={photo} alt="" className="initials avatar-photo" />;
+  }
   return (
     <span aria-hidden="true" className={"initials tone-" + (index % 4)}>
       {name
         .split(" ")
+        .filter(Boolean)
         .map((w) => w[0])
         .slice(0, 2)
         .join("")}

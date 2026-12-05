@@ -1,21 +1,17 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import {
   Activity,
   CalendarDays,
   CheckCircle2,
   ClipboardList,
   LockKeyhole,
-  Pencil,
   Play,
-  RotateCcw,
   Send,
-  Trash2,
   UserRound,
 } from "lucide-react";
 import {
   Button,
-  ConfirmDialog,
   EmptyState,
   Field,
   FilesList,
@@ -34,7 +30,6 @@ import { isTaskOverdue, taskService } from "../../services/taskService.js";
 export default function TaskDetails() {
   const { db, run, notify } = useTeacherPortal();
   const { taskId } = useParams();
-  const navigate = useNavigate();
   const task = (db.tasks || []).find((t) => t.id === taskId);
 
   const [progress, setProgress] = useState(task?.progressPercent ?? 0);
@@ -45,7 +40,6 @@ export default function TaskDetails() {
     task?.completionNotes || "",
   );
   const [evidence, setEvidence] = useState(task?.evidenceAttachments || []);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
 
   if (!task) {
@@ -62,7 +56,6 @@ export default function TaskDetails() {
     );
   }
 
-  const isCustom = Boolean(task.isCustom);
   const cls = task.classId ? classInfo(db, task.classId) : null;
   const overdue = isTaskOverdue(task, today());
   const editable = ["Pending", "In Progress", "Rejected"].includes(task.status);
@@ -77,9 +70,8 @@ export default function TaskDetails() {
 
       <PageHeader
         title={task.title}
-        subtitle={`${task.id.toUpperCase()} · ${task.department} · ${isCustom ? "Created" : "Assigned"} ${displayDate(task.assignedDate)}`}
+        subtitle={`${task.id.toUpperCase()} · ${task.department} · Assigned ${displayDate(task.assignedDate)}`}
       >
-        {isCustom && <StatusBadge tone="violet">Custom</StatusBadge>}
         <StatusBadge>{task.priority}</StatusBadge>
         {overdue && <StatusBadge>Overdue</StatusBadge>}
         <StatusBadge>{task.status}</StatusBadge>
@@ -98,52 +90,12 @@ export default function TaskDetails() {
             Start task
           </Button>
         )}
-        {isCustom && task.status !== "Completed" && (
-          <Link className="btn" to={`/teacher/tasks/${task.id}/edit`}>
-            <Pencil size={15} /> Edit
-          </Link>
-        )}
-        {isCustom && task.status === "Completed" && (
-          <Button
-            icon={RotateCcw}
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              const ok = await run(
-                taskService.reopenCustomTask(task.id),
-                "Custom task reopened",
-              );
-              if (ok) setProgress(50);
-              setBusy(false);
-            }}
-          >
-            Reopen
-          </Button>
-        )}
-        {isCustom && (
-          <Button
-            icon={Trash2}
-            disabled={busy}
-            onClick={() => setConfirmDelete(true)}
-          >
-            Delete
-          </Button>
-        )}
       </PageHeader>
 
       <div className="callout actions between">
         <span>
-          {isCustom ? (
-            <>
-              <UserRound size={16} /> Custom task created by you: you can edit
-              details, mark it completed directly or delete it.
-            </>
-          ) : (
-            <>
-              <LockKeyhole size={16} /> Deadlines, priorities and approvals are
-              controlled by management (simulated reviews shown below).
-            </>
-          )}
+          <LockKeyhole size={16} /> Deadlines, priorities and approvals are
+          controlled by management (simulated reviews shown below).
         </span>
         <span>Due {displayDate(task.deadline)}</span>
       </div>
@@ -191,12 +143,8 @@ export default function TaskDetails() {
         <Panel
           title={
             editable
-              ? isCustom
-                ? "Update progress or complete task"
-                : "Update progress & submit completion"
-              : isCustom
-                ? "Completed custom task notes"
-                : "Submitted completion record"
+              ? "Update progress & submit completion"
+              : "Submitted completion record"
           }
           icon={CheckCircle2}
         >
@@ -206,24 +154,13 @@ export default function TaskDetails() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 setBusy(true);
-                if (isCustom) {
-                  const ok = await run(
-                    taskService.completeCustomTask(task.id, {
-                      completionNotes,
-                      evidenceAttachments: evidence,
-                    }),
-                    "Custom task marked completed",
-                  );
-                  if (ok) setProgress(100);
-                } else {
-                  await run(
-                    taskService.submitWork(task.id, {
-                      completionNotes,
-                      evidenceAttachments: evidence,
-                    }),
-                    "Task work submitted for review",
-                  );
-                }
+                await run(
+                  taskService.submitWork(task.id, {
+                    completionNotes,
+                    evidenceAttachments: evidence,
+                  }),
+                  "Task work submitted for review",
+                );
                 setBusy(false);
               }}
             >
@@ -245,17 +182,10 @@ export default function TaskDetails() {
                   placeholder="Ongoing work notes or blocker details."
                 />
               </Field>
-              <Field
-                wide
-                label={
-                  isCustom
-                    ? "Completion notes (optional)"
-                    : "Completion notes (required to submit)"
-                }
-              >
+              <Field wide label="Completion notes (required to submit)">
                 <textarea
                   rows="3"
-                  required={!isCustom}
+                  required
                   value={completionNotes}
                   onChange={(e) => setCompletionNotes(e.target.value)}
                   placeholder="Summarise completed work and verification details."
@@ -305,17 +235,10 @@ export default function TaskDetails() {
                 >
                   Save progress
                 </Button>
-                <Button
-                  type="submit"
-                  kind="primary"
-                  icon={isCustom ? CheckCircle2 : Send}
-                  disabled={busy}
-                >
-                  {isCustom
-                    ? "Mark completed"
-                    : task.status === "Rejected"
-                      ? "Resubmit for review"
-                      : "Submit for review"}
+                <Button type="submit" kind="primary" icon={Send} disabled={busy}>
+                  {task.status === "Rejected"
+                    ? "Resubmit for review"
+                    : "Submit for review"}
                 </Button>
               </div>
             </form>
@@ -333,27 +256,25 @@ export default function TaskDetails() {
           )}
         </Panel>
 
-        {!isCustom && (
-          <Panel title="Management review feedback" icon={LockKeyhole}>
-            {reviews.length ? (
-              reviews.map((rev) => (
-                <article className="notice padded-notice" key={rev.id}>
-                  <div className="actions between">
-                    <small>{displayDate(rev.reviewedAt)}</small>
-                    <StatusBadge>{rev.decision}</StatusBadge>
-                  </div>
-                  <h3>{rev.reviewedBy}</h3>
-                  <p>{rev.remarks}</p>
-                </article>
-              ))
-            ) : (
-              <EmptyState
-                title="No review feedback yet"
-                detail="Coordinator or principal remarks appear here after review."
-              />
-            )}
-          </Panel>
-        )}
+        <Panel title="Management review feedback" icon={LockKeyhole}>
+          {reviews.length ? (
+            reviews.map((rev) => (
+              <article className="notice padded-notice" key={rev.id}>
+                <div className="actions between">
+                  <small>{displayDate(rev.reviewedAt)}</small>
+                  <StatusBadge>{rev.decision}</StatusBadge>
+                </div>
+                <h3>{rev.reviewedBy}</h3>
+                <p>{rev.remarks}</p>
+              </article>
+            ))
+          ) : (
+            <EmptyState
+              title="No review feedback yet"
+              detail="Coordinator or principal remarks appear here after review."
+            />
+          )}
+        </Panel>
 
         <Panel title="Activity timeline" icon={Activity}>
           {timeline.length ? (
@@ -373,29 +294,6 @@ export default function TaskDetails() {
           )}
         </Panel>
       </div>
-
-      {confirmDelete && (
-        <ConfirmDialog
-          title="Delete custom task?"
-          label="Delete task"
-          busy={busy}
-          onClose={() => setConfirmDelete(false)}
-          onConfirm={async () => {
-            setBusy(true);
-            const ok = await run(
-              taskService.deleteCustomTask(task.id),
-              "Custom task deleted",
-            );
-            setBusy(false);
-            if (ok) navigate("/teacher/tasks");
-          }}
-        >
-          <p>
-            Remove <b>{task.title}</b> permanently from your tasks list and
-            calendar?
-          </p>
-        </ConfirmDialog>
-      )}
     </>
   );
 }

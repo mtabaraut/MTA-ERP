@@ -41,9 +41,6 @@ const NoticeDetails = lazy(() => import("../pages/notices/NoticeDetails.jsx"));
 
 // Phase 3 Modules
 const TasksOverview = lazy(() => import("../pages/tasks/TasksOverview.jsx"));
-const CustomTaskForm = lazy(
-  () => import("../pages/tasks/CustomTaskForm.jsx"),
-);
 const TaskDetails = lazy(() => import("../pages/tasks/TaskDetails.jsx"));
 const StaffAttendance = lazy(
   () => import("../pages/staff-attendance/StaffAttendance.jsx"),
@@ -123,11 +120,6 @@ export default function TeacherRoutes() {
           {/* Phase 3 Modules */}
           <Route path="lesson-plans" element={<LessonPlans/>}/>
           <Route path="tasks" element={<TasksOverview />} />
-          <Route path="tasks/create" element={<CustomTaskForm key="new" />} />
-          <Route
-            path="tasks/:taskId/edit"
-            element={<CustomTaskForm key="edit" />}
-          />
           <Route path="tasks/:taskId" element={<TaskDetails />} />
 
           <Route path="my-attendance" element={<StaffAttendance />} />
@@ -144,8 +136,8 @@ export default function TeacherRoutes() {
           <Route path="communication" element={<ParentCommunication />} />
           <Route path="communication/meetings" element={<Meetings />} />
           <Route
-            path="communication/:conversationId"
-            element={<ParentCommunication />}
+            path="communication/*"
+            element={<Navigate to="/teacher/communication" replace />}
           />
 
           <Route path="salary" element={<SalaryOverview />} />

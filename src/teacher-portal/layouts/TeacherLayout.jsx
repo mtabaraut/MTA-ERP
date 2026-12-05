@@ -49,6 +49,7 @@ import { useTeacherPortal } from "../hooks/useTeacherPortal.js";
 import { navGroups, navItems } from "../components/navigation.js";
 import { notificationService } from "../services/teacherService.js";
 import { classInfo, visibleNotifications } from "../utils/records.js";
+import { getParentDirectory } from "../services/communicationService.js";
 
 function findActiveNav(pathname) {
   return navItems.find(
@@ -290,15 +291,15 @@ function GlobalSearch({ onClose }) {
       "Leave",
       "/teacher/leave/" + l.id,
     ]),
-    ...(db.conversations || []).map((c) => [
-      `${c.guardianName} · ${c.subject}`,
-      "Parent message",
-      "/teacher/communication/" + c.id,
-    ]),
     ...db.students.map((s) => [
       s.name,
       "Student · " + classInfo(db, s.classId).label,
       "/teacher/classes/" + s.classId + "?student=" + s.id,
+    ]),
+    ...getParentDirectory(db).entries.map((entry) => [
+      `${entry.primaryContact.guardianName} (${entry.student.name})`,
+      "Parent contact",
+      "/teacher/communication",
     ]),
   ];
   const results = entries

@@ -10,7 +10,6 @@ import {
   Kanban,
   List,
   LockKeyhole,
-  Plus,
   Send,
 } from "lucide-react";
 import {
@@ -55,7 +54,6 @@ export default function TasksOverview() {
   const [q, setQ] = useState("");
   const [priority, setPriority] = useState("");
   const [status, setStatus] = useState("");
-  const [source, setSource] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth <= 767 : false,
@@ -91,8 +89,6 @@ export default function TasksOverview() {
       if (tab === "history" && t.status !== "Completed") return false;
       if (priority && t.priority !== priority) return false;
       if (status && t.status !== status) return false;
-      if (source === "custom" && !t.isCustom) return false;
-      if (source === "assigned" && t.isCustom) return false;
       if (overdueOnly && !isTaskOverdue(t, dToday)) return false;
       if (
         q &&
@@ -108,7 +104,7 @@ export default function TasksOverview() {
     .sort((a, b) => a.deadline.localeCompare(b.deadline));
 
   const stats = [
-    [ClipboardList, "Total tasks", totalCount, "blue"],
+    [ClipboardList, "Total assigned", totalCount, "blue"],
     [Clock3, "Pending", pendingCount, "amber"],
     [Send, "In progress", inProgressCount, "violet"],
     [Send, "Submitted", submittedCount, "blue"],
@@ -124,14 +120,11 @@ export default function TasksOverview() {
     <>
       <PageHeader
         title="My tasks & responsibilities"
-        subtitle="Manage leadership-assigned duties and create your own custom classroom tasks."
+        subtitle="Manage tasks assigned by school leadership, coordinators and departments."
       >
         <StatusBadge tone="neutral">
-          <LockKeyhole size={12} /> Assigned &amp; Custom
+          <LockKeyhole size={12} /> Management-assigned
         </StatusBadge>
-        <Link className="btn primary" to="/teacher/tasks/create">
-          <Plus size={16} /> Create custom task
-        </Link>
       </PageHeader>
 
       <div className="stats-grid phase2-stats-4">
@@ -169,16 +162,6 @@ export default function TasksOverview() {
           onChange={setStatus}
           options={[["", "All statuses"], ...TASK_STATUSES]}
         />
-        <FilterDropdown
-          label="Source"
-          value={source}
-          onChange={setSource}
-          options={[
-            ["", "All sources"],
-            ["assigned", "Management-assigned"],
-            ["custom", "Custom tasks"],
-          ]}
-        />
         <Button
           aria-pressed={overdueOnly}
           icon={AlertTriangle}
@@ -209,12 +192,7 @@ export default function TasksOverview() {
                           className="kanban-card"
                         >
                           <div className="actions between">
-                            <div className="actions">
-                              <StatusBadge>{task.priority}</StatusBadge>
-                              {task.isCustom && (
-                                <StatusBadge tone="violet">Custom</StatusBadge>
-                              )}
-                            </div>
+                            <StatusBadge>{task.priority}</StatusBadge>
                             {overdue && <StatusBadge>Overdue</StatusBadge>}
                           </div>
                           <strong>{task.title}</strong>
@@ -245,12 +223,7 @@ export default function TasksOverview() {
             return (
               <article className="class-card" key={task.id}>
                 <div className="actions between">
-                  <div className="actions">
-                    <StatusBadge>{task.priority}</StatusBadge>
-                    {task.isCustom && (
-                      <StatusBadge tone="violet">Custom</StatusBadge>
-                    )}
-                  </div>
+                  <StatusBadge>{task.priority}</StatusBadge>
                   <div className="actions">
                     {overdue && <StatusBadge>Overdue</StatusBadge>}
                     <StatusBadge>{task.status}</StatusBadge>
