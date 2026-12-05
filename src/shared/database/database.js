@@ -14,6 +14,12 @@ import {
   withStoreLock,
 } from "../utils/storage.js";
 import { STORAGE_KEYS } from "../constants/storageKeys.js";
+import { isFirebaseConfigured } from "../../config/firebase/index.js";
+import {
+  SCHOOL_WORKSPACE_ID,
+  loadWorkspaceFromFirestore,
+  syncWorkspaceToFirestore,
+} from "../../teacher-portal/services/firestoreSync.js";
 
 export const STORE_KEY = STORAGE_KEYS.TEACHER_WORKSPACE;
 export const CHANGE_EVENT = "mta-workspace-change";
@@ -124,10 +130,34 @@ export function readDatabase() {
   return data;
 }
 
+export async function hydrateDatabaseFromFirestore() {
+  if (!isFirebaseConfigured()) return readDatabase();
+  const remote = await loadWorkspaceFromFirestore({
+    workspaceId: SCHOOL_WORKSPACE_ID,
+    seedFactory: () => migrate(seed()),
+  });
+  const data = remote?.schema === 2 ? remote : migrate(remote ?? seed());
+  writeJsonStore(STORE_KEY, data);
+  return data;
+}
+
 export async function transaction(operation) {
   return withStoreLock(STORE_KEY, async () => {
-    const db = readDatabase();
+    let db;
+    if (isFirebaseConfigured()) {
+      const cached = readJsonStore(STORE_KEY);
+      db =
+        cached?.schema === 2 ? cached : await hydrateDatabaseFromFirestore();
+    } else {
+      db = readDatabase();
+    }
+    const prevDb = isFirebaseConfigured() ? structuredClone(db) : null;
     const result = await operation(db);
+    if (isFirebaseConfigured()) {
+      await syncWorkspaceToFirestore(prevDb, db, {
+        workspaceId: SCHOOL_WORKSPACE_ID,
+      });
+    }
     writeJsonStore(STORE_KEY, db);
     if (typeof window !== "undefined")
       window.dispatchEvent(new Event(CHANGE_EVENT));

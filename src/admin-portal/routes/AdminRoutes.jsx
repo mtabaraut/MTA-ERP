@@ -26,7 +26,12 @@ import {
   readAdminWorkspace,
   approvals,
 } from "../../shared/services/adminService.js";
-import { CHANGE_EVENT, STORE_KEY } from "../../shared/database/database.js";
+import {
+  CHANGE_EVENT,
+  STORE_KEY,
+  hydrateDatabaseFromFirestore,
+} from "../../shared/database/database.js";
+import { isFirebaseConfigured } from "../../config/firebase/index.js";
 import {
   Brand,
   Button,
@@ -115,7 +120,13 @@ function AdminWorkspace() {
     }
   };
   useEffect(() => {
-    refresh();
+    if (isFirebaseConfigured()) {
+      hydrateDatabaseFromFirestore()
+        .then(refresh)
+        .catch((e) => setErr(e.message));
+    } else {
+      refresh();
+    }
     const sync = (e) => {
       if (!e.key || e.key === STORE_KEY) refresh();
     };

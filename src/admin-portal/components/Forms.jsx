@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Check, Copy, Plus, ChevronLeft } from "lucide-react";
 import { Button, Field, Modal } from "../../shared/components/ui/index.jsx";
 import { today, days } from "../../shared/utils/dates.js";
-import { fileMetadata } from "../../shared/services/fileService.js";
+import { uploadFiles, uploadImage } from "../../shared/services/fileService.js";
+import { isCloudinaryConfigured } from "../../config/cloudinary/index.js";
 import {
   forms,
   registration,
@@ -32,6 +33,7 @@ export function FieldEditor({ spec, form, set, db, role }) {
       onChange: (e) => set(key, e.target.value),
     };
   const [query, setQuery] = useState(""),
+    [uploading, setUploading] = useState(false),
     { notify } = useToast();
   if (typeof type === "string" && type.startsWith("@")) {
     const table = type.slice(1);
@@ -278,20 +280,29 @@ export function FieldEditor({ spec, form, set, db, role }) {
       <Field label={label}>
         <input
           type="file"
+          disabled={uploading}
           accept={
             type === "photo" ? "image/jpeg,image/png,image/webp" : undefined
           }
           multiple={type === "files"}
           onChange={async (e) => {
+            const files = [...e.target.files];
+            e.target.value = "";
+            if (!files.length) return;
+            setUploading(true);
             try {
-              const files = [...e.target.files];
-              if (!files.length) return;
-              if (type === "files")
-                set(
-                  key,
-                  files.map((f) => fileMetadata(f)),
-                );
-              else {
+              if (type === "files") {
+                const uploaded = await uploadFiles(files, {
+                  folder: "mta-erp/admin",
+                });
+                set(key, uploaded);
+              } else if (isCloudinaryConfigured()) {
+                const uploaded = await uploadImage(files[0], {
+                  folder: "mta-erp/profiles",
+                });
+                set(key, uploaded.secureUrl || uploaded.url);
+                notify("Photograph uploaded to Cloudinary");
+              } else {
                 if (files[0].size > 150000)
                   throw Error(
                     "Choose a photograph under 150 KB for this local workspace.",
@@ -302,6 +313,8 @@ export function FieldEditor({ spec, form, set, db, role }) {
               }
             } catch (err) {
               notify(err.message, true);
+            } finally {
+              setUploading(false);
             }
           }}
         />

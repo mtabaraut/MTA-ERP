@@ -1,7 +1,13 @@
 import { change, logActivity } from "./store.js";
 import { classInfo, roster } from "../utils/records.js";
 import { isDate } from "../../shared/utils/dates.js";
-export { fileMetadata, getPreview } from "../../shared/services/fileService.js";
+export {
+  fileMetadata,
+  getPreview,
+  uploadFile,
+  uploadFiles,
+  uploadImage,
+} from "../../shared/services/fileService.js";
 
 export const homeworkService = {
   save(input, state) {

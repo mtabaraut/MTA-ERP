@@ -1,15 +1,15 @@
-# Firebase Integration Readiness Guide — MTA-ERP
+# Firebase (Firestore) & Cloudinary Integration Guide — MTA-ERP
 
-> **Status:** Firebase is **not connected** yet. The application runs completely offline using synthetic mock services and `localStorage` without any Firebase credentials or SDK initialization.
+> **Status:** Firebase SDK (`firebase`) + Firestore sync and Cloudinary unsigned image/file uploads are wired in code. Provide your project credentials in `.env.local` to activate live cloud persistence; without `.env.local`, the app gracefully runs in local demo mode.
 
 ---
 
-## 1. Central Firebase Configuration
+## 1. Central Firebase & Cloudinary Configuration
 
-All four portals (`teacher-portal`, `student-portal`, `admin-portal`, `clerk-portal`) share one central Firebase configuration root:
+All four portals (`teacher-portal`, `student-portal`, `admin-portal`, `clerk-portal`) share two central configuration roots:
 
-- [`src/config/firebase/config.js`](../src/config/firebase/config.js) — validates `VITE_FIREBASE_*` environment variables and exports canonical `FIRESTORE_COLLECTIONS`.
-- [`src/config/firebase/index.js`](../src/config/firebase/index.js) — exposes `getFirebaseStatus()` without calling `initializeApp` until credentials and the `firebase` SDK are installed.
+- [`src/config/firebase/config.js`](../src/config/firebase/config.js) & [`src/config/firebase/index.js`](../src/config/firebase/index.js) — validates `VITE_FIREBASE_*` environment variables, initializes Firebase App / Firestore / Auth, and exports canonical `FIRESTORE_COLLECTIONS`.
+- [`src/config/cloudinary/config.js`](../src/config/cloudinary/config.js) & [`src/config/cloudinary/index.js`](../src/config/cloudinary/index.js) — validates `VITE_CLOUDINARY_*` environment variables and provides `uploadToCloudinary` and `buildCloudinaryImageUrl`.
 
 ### Environment variables for a future Firebase adapter
 
@@ -21,6 +21,10 @@ VITE_FIREBASE_STORAGE_BUCKET=
 VITE_FIREBASE_MESSAGING_SENDER_ID=
 VITE_FIREBASE_APP_ID=
 VITE_FIREBASE_VAPID_KEY=
+
+VITE_CLOUDINARY_CLOUD_NAME=
+VITE_CLOUDINARY_UPLOAD_PRESET=
+VITE_CLOUDINARY_FOLDER=mta-erp
 ```
 
 Never place Firebase Admin SDK service-account keys or server secrets in `VITE_*` variables.
