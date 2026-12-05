@@ -1,4 +1,7 @@
-import { teachingPermissions } from "../constants/permissions.js";
+import {
+  DEFAULT_CLERK_PERMISSIONS,
+  teachingPermissions,
+} from "../constants/permissions.js";
 import { audit, readDatabase, transaction, uid } from "../database/database.js";
 import { requireAdmin, verifier } from "./authService.js";
 import { ensureExaminationSchema } from "./examinationMigration.js";
@@ -10,6 +13,7 @@ import {
   parseWorkingDays,
   schoolWorkingDay,
 } from "../utils/dates.js";
+import { normalizeGoogleDriveLink } from "../utils/validation.js";
 
 export function readAdminWorkspace() {
   const db = readDatabase();
@@ -118,7 +122,13 @@ async function account(db, role, profile, input) {
       role,
       status: input.accountStatus === "Inactive" ? "Inactive" : "Active",
       permissions:
-        input.permissions || (role === "teacher" ? teachingPermissions : []),
+        input.permissions !== undefined
+          ? input.permissions
+          : role === "teacher"
+            ? teachingPermissions
+            : role === "clerk"
+              ? [...DEFAULT_CLERK_PERMISSIONS]
+              : [],
       createdAt: stamp(),
       revision: 1,
       passwordChangeRequired: true,
@@ -619,6 +629,7 @@ function saveAcademic(db, type, input, existing) {
     );
     r.state ||= "Published";
     r.attachments ||= [];
+    r.driveLink = normalizeGoogleDriveLink(r.driveLink);
   }
   if (type === "notices") {
     r.publishedDate ||= today();
@@ -780,6 +791,14 @@ export const approvalTypes = {
   attendanceCorrectionRequests: "Student attendance correction",
   staffAttendanceCorrectionRequests: "Staff attendance correction",
   marksCorrectionRequests: "Marks correction",
+  feeConcessionRequests: "Fee concession request",
+  feeReceiptCancellationRequests: "Receipt cancellation request",
+  feeRefundRequests: "Fee refund request",
+  admissionApplications: "Admission application",
+  certificateRecords: "Certificate issuance request",
+  approvalRequests: "Clerk administrative request",
+  studentProfileCorrectionRequests: "Student profile correction",
+  studentDocumentRequests: "Student certificate request",
 };
 export function approvals(db) {
   return Object.entries(approvalTypes).flatMap(([type, label]) =>
@@ -789,7 +808,9 @@ export function approvals(db) {
           "Submitted",
           "Under Review",
           "Cancellation Requested",
-          ...(type.endsWith("Requests") ? ["Pending"] : []),
+          ...(type.endsWith("Requests") || type === "certificateRecords"
+            ? ["Pending"]
+            : []),
         ].includes(r.status),
       )
       .map((r) => ({ ...r, source: type, category: label })),
@@ -1009,6 +1030,124 @@ export function review(type, id, decision, remarks, correction = {}) {
         db.staffAttendance.push(rec);
       }
       updateStaff(rec, correction);
+    }
+    if (type === "feeConcessionRequests" && approved) {
+      db.feeConcessions ??= [];
+      db.feeConcessions.unshift({
+        id: uid(),
+        requestId: id,
+        studentId: r.studentId,
+        classId: r.classId,
+        sessionId: r.sessionId,
+        category: r.category || "Admin Approved Concession",
+        amountPaise: Number(r.amountPaise || 0),
+        reason: remarks || r.reason || "Approved by Super Admin",
+        approvedBy: "Super Admin",
+        approvedAt: today(),
+        status: "Approved",
+      });
+    }
+    if (type === "feeReceiptCancellationRequests" && approved) {
+      const receipt = (db.feeReceipts || []).find(
+        (rec) => rec.id === r.receiptId || rec.receiptNumber === r.receiptNumber,
+      );
+      if (receipt) {
+        receipt.status = "Cancelled";
+        receipt.cancelledAt = now;
+        receipt.cancellationReason = remarks || r.reason;
+      }
+      const payment = (db.feePayments || []).find(
+        (p) => p.id === (r.paymentId || receipt?.paymentId),
+      );
+      if (payment) {
+        payment.status = "Cancelled";
+        payment.cancelledAt = now;
+        payment.cancellationReason = remarks || r.reason;
+      }
+      (db.paymentAllocations || [])
+        .filter((a) => a.paymentId === (r.paymentId || receipt?.paymentId))
+        .forEach((a) => {
+          a.status = "Cancelled";
+        });
+    }
+    if (type === "feeRefundRequests" && approved) {
+      db.feeAdjustments ??= [];
+      db.feeAdjustments.unshift({
+        id: uid(),
+        refundRequestId: id,
+        studentId: r.studentId,
+        classId: r.classId,
+        sessionId: r.sessionId,
+        kind: "Refund",
+        amountPaise: Number(r.amountPaise || 0),
+        mode: r.mode || "Bank Transfer",
+        reason: remarks || r.reason || "Approved refund",
+        approvedBy: "Super Admin",
+        approvedAt: today(),
+        status: "Approved",
+      });
+    }
+    if (type === "certificateRecords") {
+      if (approved) {
+        status = "Issued";
+        r.issuedDate ||= today();
+        r.approvedBy = "Super Admin";
+        if (!r.certificateNumber) {
+          const year = today().slice(0, 4);
+          const count = (db.certificateRecords || []).length + 1;
+          r.certificateNumber = `MTA/CERT/${year}/${String(count).padStart(4, "0")}`;
+        }
+      }
+    }
+    if (type === "approvalRequests" && approved) {
+      if (r.requestKind === "StudentStatusChange" && r.studentId && r.targetStatus) {
+        const stu = db.students.find((s) => s.id === r.studentId);
+        if (stu) stu.status = r.targetStatus;
+      }
+      if (r.requestKind === "AttendanceCorrection" && r.attendanceId && r.studentId && r.targetStatus) {
+        const att = db.attendance.find((a) => a.id === r.attendanceId);
+        if (att && Object.hasOwn(att.marks || {}, r.studentId)) {
+          att.marks[r.studentId] = r.targetStatus;
+        }
+      }
+    }
+    if (type === "studentProfileCorrectionRequests" && approved) {
+      const stu = db.students.find((s) => s.id === r.studentId);
+      const allowedFields = [
+        "phone",
+        "email",
+        "address",
+        "dob",
+        "bloodGroup",
+        "fatherName",
+        "motherName",
+        "guardianName",
+      ];
+      if (stu && allowedFields.includes(r.field) && r.requestedValue) {
+        stu[r.field] = r.requestedValue;
+      }
+    }
+    if (type === "studentDocumentRequests" && approved) {
+      const stu = db.students.find((s) => s.id === r.studentId);
+      const year = today().slice(0, 4);
+      const count = (db.certificateRecords || []).length + 1;
+      db.certificateRecords ??= [];
+      db.certificateRecords.unshift({
+        id: `cert-${uid().slice(0, 8)}`,
+        certificateNumber: `MTA/CERT/${year}/${String(count).padStart(4, "0")}`,
+        templateId: "cert-tpl-bonafide",
+        type: r.type || "Bonafide Certificate",
+        name: `${r.type || "Certificate"} · ${stu?.name || "Student"}`,
+        studentId: r.studentId,
+        classId: stu?.classId || "",
+        sessionId: stu?.sessionId || db.sessionId,
+        purpose: r.purpose || "Student request",
+        issuedDate: today(),
+        issuedBy: "Super Admin",
+        status: "Issued",
+        isSample: true,
+        createdAt: now,
+      });
     }
     Object.assign(r, {
       status,

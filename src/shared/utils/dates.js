@@ -17,10 +17,14 @@ export const dayOffset = (offset, from = today()) => {
 export const displayDate = (
   value,
   options = { day: "numeric", month: "short" },
-) =>
-  new Intl.DateTimeFormat("en-GB", { ...options, timeZone: zone }).format(
-    new Date(value.length === 10 ? value + "T12:00:00Z" : value),
-  );
+) => {
+  if (!value) return "—";
+  const str = String(value);
+  const d = new Date(str.length === 10 ? str + "T12:00:00Z" : str);
+  return Number.isNaN(d.getTime())
+    ? str
+    : new Intl.DateTimeFormat("en-GB", { ...options, timeZone: zone }).format(d);
+};
 
 export const weekday = (date = today()) =>
   new Date(date + "T12:00:00Z").getUTCDay();

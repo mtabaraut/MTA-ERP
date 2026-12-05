@@ -23,6 +23,10 @@ import {
   correctMark,
 } from "../../shared/services/adminService.js";
 import {
+  CLERK_PERMISSION_LABELS,
+  DEFAULT_CLERK_PERMISSIONS,
+} from "../../shared/constants/permissions.js";
+import {
   recordLabel,
   collections,
   createLabels,
@@ -32,6 +36,7 @@ import {
   teachingPermissions,
 } from "../catalog.js";
 import { formatValue } from "./Forms.jsx";
+import { StudentPhotoManager } from "../../shared/components/StudentPhotoManager.jsx";
 import { downloadPdfDocument } from "../../shared/utils/exportUtils.js";
 
 const friendly = (s) =>
@@ -212,6 +217,11 @@ export function RecordDetail({ db, page, row, onClose, onEdit, onAction }) {
             ))}
           </select>
         </label>
+      )}
+      {key === "students" && (!sub || sub === "profile") && (
+        <div style={{ margin: "12px 0" }}>
+          <StudentPhotoManager student={row} />
+        </div>
       )}
       {!sub || sub === "profile" ? (
         <Details {...{ db, row }} />
@@ -513,12 +523,31 @@ export function ActionDialog({ db, page, row, action, onClose, onSaved }) {
               </Field>
             )}
             <h3>Module permissions</h3>
+            {role === "clerk" && (
+              <div className="actions" style={{ marginBottom: 8 }}>
+                <Button
+                  type="button"
+                  onClick={() => setPermissions([...DEFAULT_CLERK_PERMISSIONS])}
+                >
+                  Default clerk set
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setPermissions([...permissionOptions])}
+                >
+                  Select all
+                </Button>
+                <Button type="button" onClick={() => setPermissions([])}>
+                  Clear
+                </Button>
+              </div>
+            )}
             <div className="permission-grid">
               {(role === "teacher"
                 ? teachingPermissions
                 : permissionOptions
               ).map((p) => (
-                <label className="check-label" key={p}>
+                <label className="check-label" key={p} title={p}>
                   <input
                     type="checkbox"
                     checked={permissions.includes(p)}
@@ -530,7 +559,7 @@ export function ActionDialog({ db, page, row, action, onClose, onSaved }) {
                       )
                     }
                   />
-                  {p}
+                  {role === "teacher" ? p : CLERK_PERMISSION_LABELS[p] || p}
                 </label>
               ))}
             </div>

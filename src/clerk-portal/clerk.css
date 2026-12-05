@@ -1,0 +1,597 @@
+.clerk-shell {
+  --rail: 252px;
+  min-height: 100vh;
+  background: var(--page);
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+}
+.clerk-shell.compact {
+  --rail: 74px;
+}
+.clerk-rail {
+  background: #13283c;
+  color: #fff;
+  height: 100dvh;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+.clerk-nav {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 12px 12px;
+  color: #ebf2fc;
+  background: #13283c;
+  min-height: 0;
+}
+.clerk-nav .brand {
+  padding: 0 8px;
+}
+.clerk-role-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: #aae0d5;
+  margin: 14px 8px 10px;
+  font-weight: 650;
+}
+.clerk-nav nav {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #506171 transparent;
+  flex: 1;
+  padding-bottom: 6px;
+}
+.clerk-nav svg {
+  flex-shrink: 0;
+}
+.clerk-nav nav section {
+  margin: 6px 0 14px;
+}
+.clerk-nav .group-toggle,
+.clerk-nav footer button,
+.clerk-nav nav a {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 11px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  min-height: 40px;
+}
+.clerk-nav .group-toggle {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #9cb2c4;
+  padding: 6px 10px;
+  justify-content: space-between;
+  min-height: 32px;
+}
+.clerk-nav nav a,
+.clerk-nav footer button {
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: #d6e1ea;
+}
+.clerk-nav nav a:hover,
+.clerk-nav footer button:hover {
+  background: #233e53;
+}
+.clerk-nav nav a.current {
+  color: #d0f9ed;
+  background: #224848;
+  box-shadow: inset 3px 0 #76c5a6;
+}
+.clerk-nav footer {
+  border-top: 1px solid #365064;
+  padding-top: 8px;
+  display: grid;
+  gap: 4px;
+}
+.clerk-shell.compact .clerk-nav .brand div,
+.clerk-shell.compact .clerk-nav .clerk-role-pill span,
+.clerk-shell.compact .clerk-nav nav a span,
+.clerk-shell.compact .clerk-nav footer span,
+.clerk-shell.compact .clerk-nav .group-toggle {
+  display: none;
+}
+.clerk-shell.compact .clerk-nav nav a,
+.clerk-shell.compact .clerk-nav footer button {
+  justify-content: center;
+  padding: 10px;
+}
+
+.clerk-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.clerk-top {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 24px;
+  min-height: 62px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+.clerk-top-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.clerk-crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.clerk-crumb b {
+  color: var(--text);
+  font-weight: 600;
+}
+.clerk-top-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.clerk-top button,
+.clerk-top select,
+.clerk-top .portal-switch-trigger {
+  min-height: 36px;
+}
+.clerk-search-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  background: var(--page);
+  color: var(--muted);
+  border-radius: 8px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.clerk-search-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+  background: var(--hover);
+}
+.clerk-search-btn kbd {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 5px;
+  font-size: 11px;
+  font-family: inherit;
+  color: var(--muted);
+  line-height: 1.1;
+}
+.clerk-session-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 10px;
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--page);
+  color: var(--muted);
+}
+.clerk-session-pick select {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 4px 2px;
+  width: auto;
+  max-width: 170px;
+  cursor: pointer;
+}
+.clerk-session-pick select:focus {
+  outline: none;
+}
+.clerk-bell-btn {
+  position: relative;
+}
+.clerk-bell-btn i {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #dc2626;
+  border: 1.5px solid var(--card);
+}
+.clerk-account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--page);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  transition: border-color 0.15s ease;
+}
+.clerk-account-btn:hover {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.clerk-avatar-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #13283c;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0.02em;
+}
+:root[data-theme="dark"] .clerk-avatar-dot {
+  background: var(--accent);
+  color: #0f172a;
+}
+.clerk-logout-btn {
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.clerk-logout-btn:hover {
+  color: #dc2626;
+  background: color-mix(in srgb, #dc2626 10%, var(--card));
+  border-color: color-mix(in srgb, #dc2626 26%, var(--border));
+}
+.clerk-content {
+  width: min(1320px, 100%);
+  margin: 0 auto;
+  padding: 20px;
+  display: grid;
+  gap: 18px;
+}
+.clerk-context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 20px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.clerk-context-bar.preview {
+  background: color-mix(in srgb, #f59e0b 14%, var(--card));
+}
+
+.clerk-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+}
+.clerk-stat-card {
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 16px;
+  display: grid;
+  gap: 6px;
+  box-shadow: var(--shadow);
+  text-decoration: none;
+}
+.clerk-stat-card strong {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.clerk-stat-card small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.clerk-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.clerk-three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.clerk-mobile-list {
+  display: none;
+  gap: 10px;
+}
+.clerk-mobile-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+}
+.clerk-mobile-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.clerk-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.clerk-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.clerk-quick-btn {
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 44px;
+  text-align: left;
+  text-decoration: none;
+}
+.clerk-quick-btn svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.clerk-quick-btn:hover {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+
+.clerk-shell .admin-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 8px 0;
+}
+.clerk-shell .admin-details > div {
+  border-top: 1px solid var(--border);
+  padding: 9px 0 0;
+  min-width: 0;
+}
+.clerk-shell .admin-details dt {
+  font-size: 11px;
+  color: var(--muted);
+  display: block;
+}
+.clerk-shell .admin-details dd {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  margin: 3px 0;
+}
+.clerk-shell .permission-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.clerk-shell .permission-grid label {
+  white-space: normal;
+}
+
+.clerk-mobile-nav {
+  padding: 0;
+  background: #13283c;
+  color: #ebf2fc;
+  width: min(90vw, 340px);
+}
+.clerk-mobile-nav .dialog-head {
+  background: #13283c;
+  color: #ffffff;
+  border-bottom: 1px solid #365064;
+}
+.clerk-mobile-nav .dialog-head h2,
+.clerk-mobile-nav .dialog-head .iconbtn {
+  color: #ffffff;
+}
+.clerk-mobile-nav .dialog-body {
+  padding: 0;
+}
+.clerk-mobile-nav .clerk-nav {
+  max-height: 78dvh;
+}
+.clerk-mobile-nav .clerk-desktop-only {
+  display: none;
+}
+
+.clerk-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.clerk-form-grid .span2 {
+  grid-column: 1 / -1;
+}
+
+.clerk-tt-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.clerk-tt-day {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.clerk-tt-slot {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 10px;
+  display: grid;
+  gap: 4px;
+  background: var(--page);
+}
+
+.clerk-receipt-box {
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  background: var(--page);
+  display: grid;
+  gap: 8px;
+}
+
+.clerk-mobile-only {
+  display: none;
+}
+.clerk-bottom-nav {
+  display: none;
+}
+
+.clerk-shell button,
+.clerk-shell select,
+.clerk-shell input:not([type="checkbox"]):not([type="radio"]) {
+  min-height: 40px;
+}
+.clerk-shell .clerk-top button,
+.clerk-shell .clerk-top .clerk-session-pick,
+.clerk-shell .clerk-top .clerk-session-pick select,
+.clerk-shell .clerk-top .portal-switch-trigger {
+  min-height: 36px;
+  height: 36px;
+}
+
+@media (max-width: 1023px) {
+  .clerk-shell {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 68px;
+  }
+  .clerk-rail {
+    display: none;
+  }
+  .clerk-mobile-only {
+    display: inline-flex;
+  }
+  .clerk-desktop-only,
+  .clerk-nav button.clerk-desktop-only,
+  .clerk-search-btn kbd.clerk-desktop-only,
+  .clerk-crumb {
+    display: none;
+  }
+  .clerk-two-col,
+  .clerk-three-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clerk-top {
+    padding: 10px 12px;
+  }
+  .clerk-content {
+    padding: 12px;
+    gap: 14px;
+  }
+  .clerk-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    padding: 4px 2px calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+  .clerk-bottom-nav a,
+  .clerk-bottom-nav button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 10px;
+    min-height: 48px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 4px 2px;
+  }
+  .clerk-bottom-nav a.current {
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .clerk-shell button,
+  .clerk-shell a.btn,
+  .clerk-shell select {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 720px) {
+  .clerk-responsive-table .clerk-table-wrap {
+    display: none;
+  }
+  .clerk-responsive-table .clerk-mobile-list {
+    display: grid;
+  }
+  .clerk-shell .admin-details,
+  .clerk-shell .permission-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clerk-top {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .clerk-top-right {
+    width: auto;
+    margin-left: auto;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .clerk-session-pick {
+    padding: 0 4px 0 8px;
+  }
+  .clerk-session-pick select {
+    max-width: 130px;
+    font-size: 12px;
+  }
+}

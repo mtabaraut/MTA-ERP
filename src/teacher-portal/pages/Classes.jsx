@@ -73,7 +73,7 @@ function StudentDirectory({ db, students, showClass = false }) {
               <tr key={s.id}>
                 <td>
                   <div className="student-name">
-                    <StudentAvatar name={s.name} index={i} />
+                    <StudentAvatar name={s.name} index={i} photo={s.photo} photoId={s.photoId} />
                     <b>{s.name}</b>
                   </div>
                 </td>
@@ -104,7 +104,7 @@ function StudentDirectory({ db, students, showClass = false }) {
       )}
       {selected && (
         <Drawer title="Student profile" onClose={() => select(null)}>
-          <StudentAvatar name={selected.name} />
+          <StudentAvatar name={selected.name} index={selected.roll || 0} photo={selected.photo} photoId={selected.photoId} />
           <h2>{selected.name}</h2>
           <StatusBadge>{selected.status}</StatusBadge>
           <dl className="details">

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Search,
@@ -14,7 +14,10 @@ import {
 } from "lucide-react";
 import { useTheme } from "../../context/ThemeContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
-import { getPreview } from "../../services/fileService.js";
+import {
+  getPreview,
+  resolveFilePreviewUrl,
+} from "../../services/fileService.js";
 import { ASSETS } from "../../../assets/index.js";
 
 export function Brand() {
@@ -73,14 +76,17 @@ export function ThemeToggle() {
   );
 }
 
-export function PageHeader({ title, subtitle, children }) {
+export function PageHeader({ title, subtitle, action, children }) {
   return (
     <div className="page-head">
       <div>
         <h1>{title}</h1>
         {subtitle && <p>{subtitle}</p>}
       </div>
-      <div className="actions">{children}</div>
+      <div className="actions">
+        {action}
+        {children}
+      </div>
     </div>
   );
 }
@@ -172,7 +178,8 @@ export function FileUpload({ label, ...props }) {
   return <FormInput label={label} type="file" {...props} />;
 }
 
-export function StatusBadge({ children, tone }) {
+export function StatusBadge({ children, status, tone }) {
+  const label = children ?? status;
   return (
     <span
       className={
@@ -185,9 +192,15 @@ export function StatusBadge({ children, tone }) {
             Approved: "green",
             Pass: "green",
             Paid: "green",
+            Verified: "green",
+            Issued: "green",
+            Clear: "green",
+            Ready: "green",
             Conducted: "teal",
             Acknowledged: "teal",
             Locked: "teal",
+            Converted: "teal",
+            Advance: "teal",
             "On Track": "green",
             Published: "blue",
             "In Progress": "blue",
@@ -200,6 +213,8 @@ export function StatusBadge({ children, tone }) {
             Draft: "amber",
             Pending: "amber",
             Late: "amber",
+            Partial: "amber",
+            "Partially Paid": "amber",
             "Half Day": "amber",
             "Early Departure": "amber",
             "Revision Required": "amber",
@@ -211,6 +226,8 @@ export function StatusBadge({ children, tone }) {
             Medium: "blue",
             Low: "neutral",
             Overdue: "red",
+            Unpaid: "red",
+            Cancelled: "red",
             Absent: "red",
             Fail: "red",
             Delayed: "red",
@@ -222,13 +239,14 @@ export function StatusBadge({ children, tone }) {
             "Not Generated": "neutral",
             Exempt: "neutral",
             Normal: "neutral",
+            Inactive: "neutral",
             Withdrawn: "neutral",
             Archived: "neutral",
-          }[children] ||
+          }[label] ||
           "neutral")
       }
     >
-      {children}
+      {label}
     </span>
   );
 }
@@ -248,9 +266,47 @@ export function ProgressBar({ value, label = "Progress" }) {
   );
 }
 
-export function Avatar({ name = "", index = 0, photo }) {
-  if (photo) {
-    return <img src={photo} alt="" className="initials avatar-photo" />;
+export function Avatar({ name = "", index = 0, photo, photoId }) {
+  const [resolvedUrl, setResolvedUrl] = useState(() =>
+    photo && !String(photo).startsWith("idb://") ? photo : "",
+  );
+
+  useEffect(() => {
+    let active = true;
+    const raw = photo || (photoId ? `idb://${photoId}` : "");
+    if (!raw) {
+      setResolvedUrl("");
+      return () => {
+        active = false;
+      };
+    }
+    if (!String(raw).startsWith("idb://")) {
+      setResolvedUrl(raw);
+      return () => {
+        active = false;
+      };
+    }
+    resolveFilePreviewUrl(raw)
+      .then((url) => {
+        if (active) setResolvedUrl(url || "");
+      })
+      .catch(() => {
+        if (active) setResolvedUrl("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [photo, photoId]);
+
+  if (resolvedUrl) {
+    return (
+      <img
+        src={resolvedUrl}
+        alt=""
+        className="initials avatar-photo"
+        style={{ objectFit: "cover" }}
+      />
+    );
   }
   return (
     <span aria-hidden="true" className={"initials tone-" + (index % 4)}>

@@ -1,6 +1,6 @@
 # Mother Teresa Academy · School ERP
 
-The Super Admin and Teacher portals share one versioned school database in this React and Vite application. Clerk and Student accounts can sign in to their portal placeholders. This local prototype uses synthetic records and browser storage.
+All four portals — Super Admin, Teacher, Clerk, and Student — share one versioned school database in this React and Vite application. This local prototype uses synthetic records, IndexedDB local file/photo storage, and browser storage.
 
 ## Run locally
 
@@ -17,7 +17,9 @@ Open the Vite address printed in the terminal. Add the sign-in path for the port
 | --- | --- | --- | --- |
 | Super Admin | `/admin/login` | `admin` | `AdminDemo1` |
 | Seeded teacher | `/teacher/login` | `MTA-014` or `meera@academy.example` | `TeacherDemo1` |
-| Registered teacher, clerk or student | `/teacher/login` | ID from the registration dialog | Temporary password shown at creation |
+| Seeded office clerk | `/clerk/login` | `clerk` or `CLK-001` | `ClerkDemo1` |
+| Seeded student | `/student/login` | `student` or `MTA-24000` | `StudentDemo1` |
+| Registered teacher, clerk or student | `/teacher/login`, `/clerk/login`, or `/student/login` | ID / admission number from registration | Temporary password shown at creation |
 
 **Open demo dashboard** opens the seeded account for the selected login page. A newly registered user should enter their credentials and choose **Sign in**. Role routing opens their own workspace. **Remember me** retains the session across browser restarts. Leave it unchecked when testing another account in a separate tab.
 
@@ -72,6 +74,21 @@ The application runs locally without Firebase credentials. Demo passwords use pe
 - **Four-Portal Structure:** `src/teacher-portal/`, `src/student-portal/`, `src/admin-portal/`, `src/clerk-portal/`, plus `src/shared/` and `src/config/firebase/`.
 - **Firebase Readiness:** See [docs/FIREBASE_INTEGRATION.md](docs/FIREBASE_INTEGRATION.md) for proposed Firestore collections, security rules requirements, Storage rules, FCM integration, and backend-only operations.
 
+## Implemented Clerk Portal Modules (`/clerk/*`)
+
+- **Authentication & Granular RBAC (`/clerk/login`, `/clerk/dashboard`)**: Role-based guard supporting Admin-provisioned clerk accounts and Admin Portal Access (`Preview Mode` & `Administrative Mode`), enforced across UI routes and `requireClerk(...)` domain services using 36 modular permissions (`students.*`, `guardians.*`, `fees.*`, `teachers.*`, `timetable.*`, `examinations.*`, `marks.*`, `results.*`, `attendance.*`, `certificates.generate`, `documents.manage`, `notices.publish`, `reports.export`).
+- **Students, Admissions & Guardians (`/clerk/students`, `/clerk/admissions`, `/clerk/parents`, `/clerk/documents`)**: Multi-step student registration, CSV import/export, class transfer, promotion, soft archive/withdraw preserving history, admissions enquiries & application conversion, parent directory with `tel:` / `https://wa.me/` normalization, and document verification tracking.
+- **Integer-Paise Fee Management (`/clerk/fees/*`)**: Real-time derived fee ledgers (zero floating-point balances), fee collection with instalment allocation & duplicate-ref checks, sample A4 & compact PDF receipts with reprint tracking, versioned fee structures, overdue alerts, daily collection register, and Admin-approved concession, refund & receipt cancellation workflows.
+- **Academics, Timetable, Exams & Operations (`/clerk/teachers`, `/clerk/timetable`, `/clerk/examinations*`, `/clerk/attendance*`, `/clerk/certificates`, `/clerk/id-cards`, `/clerk/notices`, `/clerk/calendar`, `/clerk/reports`, `/clerk/my-requests`, `/clerk/activity`)**: Teacher directory (salary/payroll excluded), conflict-checked timetable publishing, multi-class examination coordination, date sheet PDFs, marks monitoring, class result & report card PDFs, sample school certificates, 8-per-page printable A4 ID cards, and immutable audit logs.
+
+## Implemented Student Portal Modules (`/student/*`)
+
+- **Authentication & Mobile-First Workspace (`/student/login`, `/student/dashboard`)**: Student sign-in via login ID or admission number (public self-registration prohibited), Admin Student Preview Mode, collapsible 7-group desktop sidebar, and fixed mobile bottom bar (`Home`, `Academics`, `Assignments`, `Fees`, `Profile`).
+- **Official Profile & Photograph Sync (`/student/profile`, `/student/id-card`)**: Read-only profile, Guardian & Enrolment tabs, profile correction requests routed to Admin Approval Centre, digital front/back Student ID card with PDF download, and official photo management restricted strictly to Admin & authorised Clerks using cropped uploads persisted in IndexedDB ([localBlobStore.js](src/shared/storage/localBlobStore.js)).
+- **Attendance, Timetable, Teachers & Syllabus (`/student/attendance`, `/student/timetable`, `/student/teachers`, `/student/syllabus`)**: SVG circular attendance ring, monthly trend chart, colour + text-accessible calendar grid, daily/weekly timetable with PDF export, sanitized assigned teachers (private phones/salaries omitted), and chapter/topic syllabus progress.
+- **Assignments, Submissions & Study Materials (`/student/assignments*`, `/student/materials`)**: Published homework filtering, attachment downloads, drag-and-drop & mobile submission uploader with IndexedDB binary storage, executable file blocking, draft/submit/late/resubmission version history, Teacher evaluation/feedback sync, and bookmarked study materials.
+- **Examinations, Results, Fees & Documents (`/student/examinations`, `/student/results`, `/student/fees*`, `/student/documents`, `/student/notices`, `/student/calendar`, `/student/notifications`, `/student/settings`)**: Published date sheets & Report Card PDF downloads (drafts/unpublished marks hidden), derived integer-paise fee ledger & sample receipt PDFs, student-filtered notices & calendar deadlines, released certificates & document requests, notification center, and theme/password settings.
+
 ## Verification
 
 ```sh
@@ -86,4 +103,6 @@ With the local preview or dev server running:
 npm run test:browser
 npm run test:admin-browser
 npm run test:exam-browser
+npm run test:clerk-browser
+npm run test:student-browser
 ```
