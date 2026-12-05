@@ -21,6 +21,8 @@ import {
   syncWorkspaceToFirestore,
 } from "../../teacher-portal/services/firestoreSync.js";
 import { ensureExaminationSchema } from "../services/examinationMigration.js";
+import { ensureClerkSchema } from "../services/clerkMigration.js";
+import { ensureStudentSchema } from "../services/studentMigration.js";
 
 export const STORE_KEY = STORAGE_KEYS.TEACHER_WORKSPACE;
 export const CHANGE_EVENT = "mta-workspace-change";
@@ -121,14 +123,23 @@ function migrate(data) {
   });
   data.schema = 2;
   ensureExaminationSchema(data);
+  ensureClerkSchema(data);
+  ensureStudentSchema(data);
   return data;
 }
 
 export function readDatabase() {
   const saved = readJsonStore(STORE_KEY);
   if (saved?.schema === 2) {
-    if (saved.examinationSchema === 1) return saved;
-    const upgraded = ensureExaminationSchema(saved);
+    if (
+      saved.examinationSchema === 1 &&
+      saved.clerkSchema === 1 &&
+      saved.studentSchema === 1
+    )
+      return saved;
+    const upgraded = ensureStudentSchema(
+      ensureClerkSchema(ensureExaminationSchema(saved)),
+    );
     writeJsonStore(STORE_KEY, upgraded);
     return upgraded;
   }

@@ -20,10 +20,14 @@ import {
 } from "../../shared/components/ui/index.jsx";
 import { ASSETS } from "../../assets/index.js";
 import { PortalSwitcher } from "../../shared/components/PortalSwitcher.jsx";
+import {
+  DEMO_CLERK_IDENTITY,
+  DEMO_STUDENT_IDENTITY,
+} from "../../shared/constants/demoAuth.js";
 import { demoIdentity } from "../data/seed.js";
 import { useAuth } from "../../shared/context/AuthContext.jsx";
 
-export default function Login({role="teacher"}) {
+export default function Login({ role = "teacher" }) {
   const { auth, setAuth, session } = useAuth(),
     loc = useLocation(),
     [id, setId] = useState(""),
@@ -34,15 +38,39 @@ export default function Login({role="teacher"}) {
     [error, setError] = useState(""),
     [forgot, setForgot] = useState(false);
 
-  const isAdmin=role==="admin";
+  const isAdmin = role === "admin";
+  const isClerk = role === "clerk";
+  const isStudent = role === "student";
   if (auth)
-    return <Navigate to={loc.state?.from?.startsWith("/"+session.role+"/") ? loc.state.from : homeFor(session)} replace />;
+    return (
+      <Navigate
+        to={
+          loc.state?.from?.startsWith("/" + session.role + "/")
+            ? loc.state.from
+            : homeFor(session)
+        }
+        replace
+      />
+    );
 
   async function login(demo) {
     setBusy(true);
     setError("");
     try {
-      await authService.login(demo && isAdmin?"admin":id, demo && isAdmin?"AdminDemo1":pw, remember, demo && !isAdmin);
+      const demoArg =
+        demo && !isAdmin
+          ? isClerk
+            ? "clerk"
+            : isStudent
+              ? "student"
+              : true
+          : false;
+      await authService.login(
+        demo && isAdmin ? "admin" : id,
+        demo && isAdmin ? "AdminDemo1" : pw,
+        remember,
+        demoArg,
+      );
       setAuth(true);
     } catch (e) {
       setError(e.message);
@@ -57,15 +85,35 @@ export default function Login({role="teacher"}) {
         <Brand />
         <div className="login-intro">
           <div className="login-eyebrow">
-            <i /> {isAdmin?"SUPER ADMIN":"TEACHER"} PORTAL
+            <i />{" "}
+            {isAdmin
+              ? "SUPER ADMIN"
+              : isClerk
+                ? "CLERK OFFICE"
+                : isStudent
+                  ? "STUDENT"
+                  : "TEACHER"}{" "}
+            PORTAL
           </div>
           <h1>
-            {isAdmin?"School operations":"Your teaching"}
+            {isAdmin
+              ? "School operations"
+              : isClerk
+                ? "Daily administration"
+                : isStudent
+                  ? "Your learning"
+                  : "Your teaching"}
             <br />
             workspace<span>.</span>
           </h1>
           <p>
-            {isAdmin?"Manage people, academics and approvals,":"Classes, attendance and assignments,"}
+            {isAdmin
+              ? "Manage people, academics and approvals,"
+              : isClerk
+                ? "Admissions, fees, timetables and certificates,"
+                : isStudent
+                  ? "Attendance, assignments, results and fees,"
+                  : "Classes, attendance and assignments,"}
             <br className="desktop-only" /> together in one place.
           </p>
         </div>
@@ -92,14 +140,30 @@ export default function Login({role="teacher"}) {
             <BookOpen size={24} />
           </span>
           <h2>Welcome back</h2>
-          <p>{isAdmin?"Sign in to your Super Admin workspace.":"Sign in with your school demo account."}</p>
+          <p>
+            {isAdmin
+              ? "Sign in to your Super Admin workspace."
+              : isClerk
+                ? "Sign in with your Clerk Office login ID or employee ID."
+                : isStudent
+                  ? "Sign in with your Admission Number or student login ID."
+                  : "Sign in with your school demo account."}
+          </p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               login(false);
             }}
           >
-            <Field label={isAdmin?"Login ID":"Email or employee ID"}>
+            <Field
+              label={
+                isAdmin
+                  ? "Login ID"
+                  : isStudent
+                    ? "Admission number or login ID"
+                    : "Email or employee ID"
+              }
+            >
               <span className="input-icon">
                 <Mail size={17} />
                 <input
@@ -107,7 +171,11 @@ export default function Login({role="teacher"}) {
                   autoComplete="username"
                   value={id}
                   onChange={(e) => setId(e.target.value)}
-                  placeholder="Enter your email or employee ID"
+                  placeholder={
+                    isStudent
+                      ? "Enter admission number or login ID"
+                      : "Enter your email or employee ID"
+                  }
                 />
               </span>
             </Field>
@@ -174,19 +242,47 @@ export default function Login({role="teacher"}) {
           </small>
         </div>
         <div className="login-footer">
-          Mother Teresa Academy <span>{isAdmin?"Administration":"Teacher workspace"}</span>
+          Mother Teresa Academy{" "}
+          <span>
+            {isAdmin
+              ? "Administration"
+              : isClerk
+                ? "Clerk office"
+                : isStudent
+                  ? "Student portal"
+                  : "Teacher workspace"}
+          </span>
         </div>
       </section>
       {forgot && (
         <Modal title="Password recovery" onClose={() => setForgot(false)}>
           <p>
-            School password recovery will be available after Firebase
-            Authentication is connected.
+            {isStudent
+              ? "Contact the school office or class teacher to reset your prototype student credentials. Public self-registration is disabled."
+              : "School password recovery will be available after Firebase Authentication is connected."}
           </p>
           <div className="callout">
-            Demo employee ID <b>{isAdmin?"admin":demoIdentity.employeeId}</b>
+            Demo login ID{" "}
+            <b>
+              {isAdmin
+                ? "admin"
+                : isClerk
+                  ? DEMO_CLERK_IDENTITY.loginId
+                  : isStudent
+                    ? DEMO_STUDENT_IDENTITY.loginId
+                    : demoIdentity.employeeId}
+            </b>
             <br />
-            Demo password <b>{isAdmin?"AdminDemo1":demoIdentity.password}</b>
+            Demo password{" "}
+            <b>
+              {isAdmin
+                ? "AdminDemo1"
+                : isClerk
+                  ? DEMO_CLERK_IDENTITY.password
+                  : isStudent
+                    ? DEMO_STUDENT_IDENTITY.password
+                    : demoIdentity.password}
+            </b>
           </div>
           <Button onClick={() => setForgot(false)}>Back to sign in</Button>
         </Modal>

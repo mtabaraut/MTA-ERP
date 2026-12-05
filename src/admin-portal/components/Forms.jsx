@@ -5,6 +5,10 @@ import { today, days } from "../../shared/utils/dates.js";
 import { uploadFiles, uploadImage } from "../../shared/services/fileService.js";
 import { isCloudinaryConfigured } from "../../config/cloudinary/index.js";
 import {
+  CLERK_PERMISSION_LABELS,
+  DEFAULT_CLERK_PERMISSIONS,
+} from "../../shared/constants/permissions.js";
+import {
   forms,
   registration,
   roleFor,
@@ -185,33 +189,49 @@ export function FieldEditor({ spec, form, set, db, role }) {
         </div>
       </fieldset>
     );
-  if (type === "permissions")
+  if (type === "permissions") {
+    const list = role === "teacher" ? teachingPermissions : permissionOptions;
     return (
       <fieldset className="field span2">
         <legend>{label}</legend>
+        {role === "clerk" && (
+          <div className="actions" style={{ marginBottom: 8 }}>
+            <Button
+              type="button"
+              onClick={() => set(key, [...DEFAULT_CLERK_PERMISSIONS])}
+            >
+              Default clerk set
+            </Button>
+            <Button type="button" onClick={() => set(key, [...list])}>
+              Select all
+            </Button>
+            <Button type="button" onClick={() => set(key, [])}>
+              Clear
+            </Button>
+          </div>
+        )}
         <div className="permission-grid">
-          {(role === "teacher" ? teachingPermissions : permissionOptions).map(
-            (p) => (
-              <label className="check-label" key={p}>
-                <input
-                  type="checkbox"
-                  checked={(val || []).includes(p)}
-                  onChange={(e) =>
-                    set(
-                      key,
-                      e.target.checked
-                        ? [...(val || []), p]
-                        : val.filter((x) => x !== p),
-                    )
-                  }
-                />
-                {p}
-              </label>
-            ),
-          )}
+          {list.map((p) => (
+            <label className="check-label" key={p} title={p}>
+              <input
+                type="checkbox"
+                checked={(val || []).includes(p)}
+                onChange={(e) =>
+                  set(
+                    key,
+                    e.target.checked
+                      ? [...(val || []), p]
+                      : val.filter((x) => x !== p),
+                  )
+                }
+              />
+              {role === "teacher" ? p : CLERK_PERMISSION_LABELS[p] || p}
+            </label>
+          ))}
         </div>
       </fieldset>
     );
+  }
   if (type === "components" || type === "bands") {
     const bands = type === "bands",
       keys = bands ? ["grade", "min", "max"] : ["name", "maxMarks"];

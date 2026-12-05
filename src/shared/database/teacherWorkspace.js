@@ -41,6 +41,7 @@ const ownedCollections = [
   "syllabusProgress",
   "teacherRemarks",
   "homework",
+  "learningResources",
   "tasks",
   "staffAttendance",
   "staffAttendanceCorrectionRequests",
@@ -59,6 +60,8 @@ const ownedCollections = [
 ];
 const relationships = {
   homeworkSubmissions: ["homework", "homeworkId"],
+  assignmentSubmissions: ["homework", "assignmentId"],
+  assignmentEvaluations: ["homework", "assignmentId"],
   taskSubmissions: ["tasks", "taskId"],
   taskReviews: ["tasks", "taskId"],
   taskActivity: ["tasks", "taskId"],
@@ -250,6 +253,9 @@ const writable = [
   "attendanceCorrectionRequests",
   "homework",
   "homeworkSubmissions",
+  "assignmentSubmissions",
+  "assignmentEvaluations",
+  "learningResources",
   "syllabi",
   "syllabusChapters",
   "syllabusTopics",

@@ -45,7 +45,7 @@ function classLabelFor(db, classId) {
   return sec ? `${c.name} · ${sec}` : c.name;
 }
 
-export default function ExamWizard({ db, sessionId }) {
+export default function ExamWizard({ db, sessionId, basePath = "/admin/examinations" }) {
   const { examId } = useParams();
   const navigate = useNavigate();
   const { notify } = useToast();
@@ -398,7 +398,7 @@ export default function ExamWizard({ db, sessionId }) {
           ? "Examination published to assigned Teacher Portals"
           : "Examination saved as Draft",
       );
-      navigate(`/admin/examinations/${savedId}`);
+      navigate(`${basePath}/${savedId}`);
     } catch (err) {
       setError(err.message.replace("CONFIRM_STRUCTURAL_CHANGE: ", ""));
     } finally {
@@ -449,7 +449,7 @@ export default function ExamWizard({ db, sessionId }) {
 
   return (
     <div className="exam-wizard-page">
-      <Link className="text-btn" to="/admin/examinations">
+      <Link className="text-btn" to={basePath}>
         Back to examinations
       </Link>
 
@@ -1140,7 +1140,7 @@ export default function ExamWizard({ db, sessionId }) {
           <div className="form-actions" style={{ marginTop: 18 }}>
             <Button
               icon={ChevronLeft}
-              onClick={() => (step > 0 ? setStep(step - 1) : navigate("/admin/examinations"))}
+              onClick={() => (step > 0 ? setStep(step - 1) : navigate(basePath))}
             >
               {step > 0 ? "Back" : "Cancel"}
             </Button>

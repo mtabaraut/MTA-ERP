@@ -52,8 +52,18 @@ export function PortalSwitcher() {
           return role === current ? (
             <div key={role} aria-current="page">{content}<Check size={15} /></div>
           ) : (
-            <Link key={role} to={current==="admin" && role==="teacher" && session?.role==="admin"?"/admin/portal-access":path} onClick={() => setOpen(false)}>
-              {content}{[ROLES.CLERK,ROLES.STUDENT].includes(role) && <small>Coming soon</small>}
+            <Link
+              key={role}
+              to={
+                current === "admin" &&
+                ["teacher", "clerk", "student"].includes(role) &&
+                session?.role === "admin"
+                  ? "/admin/portal-access"
+                  : path
+              }
+              onClick={() => setOpen(false)}
+            >
+              {content}
             </Link>
           );
         })}

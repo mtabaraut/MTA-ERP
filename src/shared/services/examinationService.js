@@ -1,5 +1,13 @@
 import { audit, readDatabase, transaction, uid } from "../database/database.js";
-import { requireAdmin, sessionFor } from "./authService.js";
+import { requireAdmin, requireClerk, sessionFor } from "./authService.js";
+
+function requireExamAuthority(db, clerkPermission) {
+  const actor = sessionFor(db);
+  if (actor?.role === "admin" && !actor.actingTeacherId && !actor.actingProfileId) {
+    return actor;
+  }
+  return requireClerk(db, clerkPermission);
+}
 import { isDate, today } from "../utils/dates.js";
 import {
   computeClassResults,
@@ -473,7 +481,10 @@ export async function saveExaminationWizard(
   { examId = null, publish = false, confirmStructuralChange = false, reason = "" } = {},
 ) {
   return transaction((db) => {
-    const actor = requireAdmin(db);
+    const actor = requireExamAuthority(
+      db,
+      examId ? "examinations.edit" : "examinations.create",
+    );
     const now = stamp();
 
     const name = payload.name?.trim();
@@ -884,7 +895,7 @@ export async function saveExaminationWizard(
 
 export async function publishExamination(examId, reason = "Published for marks entry") {
   return transaction((db) => {
-    const actor = requireAdmin(db);
+    const actor = requireExamAuthority(db, ["examinations.create", "examinations.edit"]);
     const exam = db.examinations.find((e) => e.id === examId);
     check(exam, "Examination not found.");
     const classes = db.examinationClasses.filter((ec) => ec.examId === examId);
@@ -925,7 +936,7 @@ export async function publishExamination(examId, reason = "Published for marks e
 
 export async function syncExaminationRoster(examId, reason = "Synced student roster") {
   return transaction((db) => {
-    const actor = requireAdmin(db);
+    const actor = requireExamAuthority(db, "examinations.edit");
     const exam = db.examinations.find((e) => e.id === examId);
     check(exam, "Examination not found.");
     const classes = db.examinationClasses.filter((ec) => ec.examId === examId);
@@ -992,7 +1003,7 @@ export async function updateResponsibilityDeadline(
   reason,
 ) {
   return transaction((db) => {
-    const actor = requireAdmin(db);
+    const actor = requireExamAuthority(db, ["examinations.edit", "examinations.schedule"]);
     check(isDate(newDeadline), "Enter a valid deadline date.");
     check(reason?.trim(), "Enter a reason for updating the deadline.");
     const resp = db.examinationResponsibilities.find(
@@ -1023,13 +1034,22 @@ export async function saveMarksAsAdmin(
   { reason = "", action = "save" } = {},
 ) {
   return transaction((db) => {
-    const actor = requireAdmin(db);
+    const actor = requireExamAuthority(db, "marks.edit");
     const resp = db.examinationResponsibilities.find(
       (r) => r.id === responsibilityId,
     );
     check(resp, "Marks-entry responsibility not found.");
     const exam = db.examinations.find((e) => e.id === resp.examId);
     check(exam, "Examination not found.");
+    if (actor.role === "clerk" || actor.actingRole === "clerk") {
+      check(
+        resp.status !== "Locked" &&
+          exam.status !== "Locked" &&
+          exam.resultStatus !== "Published",
+        "Locked or published examination results cannot be modified by a clerk without Super Admin approval.",
+      );
+      check(action !== "approve", "Only Super Admin can directly approve marks.");
+    }
     const examSubject = db.examinationSubjects.find(
       (es) =>
         es.id === resp.examSubjectId ||
@@ -1136,9 +1156,16 @@ export async function saveMarksAsAdmin(
         totalMarks: null,
         remarks: (input.remarks || "").trim(),
         enteredByUserId: existing?.enteredByUserId || actor.userId,
-        enteredByRole: existing?.enteredByRole || "admin",
+        enteredByRole:
+          existing?.enteredByRole ||
+          (actor.role === "clerk" || actor.actingRole === "clerk"
+            ? "clerk"
+            : "admin"),
         lastModifiedByUserId: actor.userId,
-        lastModifiedByRole: "admin",
+        lastModifiedByRole:
+          actor.role === "clerk" || actor.actingRole === "clerk"
+            ? "clerk"
+            : "admin",
         updatedAt: now,
       };
 
@@ -1175,8 +1202,15 @@ export async function saveMarksAsAdmin(
           subjectId: resp.subjectId,
           responsibleTeacherId: resp.responsibleTeacherId,
           actorUserId: actor.userId,
-          actorRole: "admin",
-          actorName: "Super Admin",
+          actorRole:
+            actor.role === "clerk" || actor.actingRole === "clerk"
+              ? "clerk"
+              : "admin",
+          actorName:
+            actor.role === "clerk" || actor.actingRole === "clerk"
+              ? db.clerks.find((c) => c.id === actor.clerkProfileId)?.name ||
+                "Office Clerk"
+              : "Super Admin",
           actingTeacherId: actor.actingTeacherId || null,
           previousStatus: existing?.examStatus || "Not Entered",
           updatedStatus: candidate.examStatus,
@@ -1212,7 +1246,10 @@ export async function saveMarksAsAdmin(
       resp.status = "Submitted";
       resp.submittedAt = now;
       resp.submittedByUserId = actor.userId;
-      resp.submittedByRole = "admin";
+      resp.submittedByRole =
+        actor.role === "clerk" || actor.actingRole === "clerk"
+          ? "clerk"
+          : "admin";
       if (reason?.trim()) resp.reviewRemarks = reason.trim();
     } else if (!["Submitted", "Approved", "Locked"].includes(resp.status)) {
       resp.status = enteredCount > 0 ? "In Progress" : "Not Started";
@@ -1344,7 +1381,7 @@ export async function reviewResponsibility(
 
 export async function sendMarksReminder(responsibilityId, message = "") {
   return transaction((db) => {
-    const actor = requireAdmin(db);
+    const actor = requireExamAuthority(db, "examinations.monitor");
     const resp = db.examinationResponsibilities.find(
       (r) => r.id === responsibilityId,
     );
@@ -1536,7 +1573,7 @@ export async function finaliseExamination(examId, reason = "Results verified and
 
 export async function publishExaminationResults(examId, reason = "Results published") {
   return transaction((db) => {
-    const actor = requireAdmin(db);
+    const actor = requireExamAuthority(db, "results.publish");
     check(reason?.trim(), "Enter a publication note or reason.");
     const exam = db.examinations.find((e) => e.id === examId);
     check(exam, "Examination not found.");

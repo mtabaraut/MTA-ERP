@@ -16,6 +16,7 @@ import {
   Save,
   Users,
   FileText,
+  ExternalLink,
 } from "lucide-react";
 import {
   PageHeader,
@@ -48,10 +49,12 @@ import {
   hasPendingSubmissions,
 } from "../utils/records.js";
 import {
+  downloadStoredFile,
   homeworkService,
   uploadFiles,
 } from "../services/homeworkService.js";
 import { isCloudinaryConfigured } from "../../config/cloudinary/index.js";
+import { normalizeGoogleDriveLink } from "../../shared/utils/validation.js";
 
 export function AssignmentCard({ h, db }) {
   const c = classInfo(db, h.classId, h.subjectId),
@@ -190,7 +193,7 @@ export function HomeworkForm() {
     go = useNavigate();
   const [form, setForm] = useState(() =>
       old
-        ? { ...old }
+        ? { driveLink: "", ...old }
         : {
             title: "",
             classId: db.classes[0]?.id,
@@ -200,12 +203,22 @@ export function HomeworkForm() {
             assigned: today(),
             due: dayOffset(7),
             maxMarks: "",
+            driveLink: "",
             attachments: [],
           },
     ),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const field = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  let drivePreviewUrl = "";
+  let driveError = "";
+  if (String(form.driveLink || "").trim()) {
+    try {
+      drivePreviewUrl = normalizeGoogleDriveLink(form.driveLink);
+    } catch (err) {
+      driveError = err.message;
+    }
+  }
   if (!db.classes.length) return <><PageHeader title="Create homework"/><EmptyState title="No assigned classes" detail="Homework becomes available when a class and subject are allocated." /></>;
   if (id && (!old || old.state === "Archived"))
     return (
@@ -309,6 +322,38 @@ export function HomeworkForm() {
             value={form.maxMarks}
             onChange={(e) => field("maxMarks", e.target.value)}
           />
+          <div className="span2">
+            <Field wide label="Direct Google Drive link (optional)">
+              <input
+                type="url"
+                value={form.driveLink || ""}
+                onChange={(e) => field("driveLink", e.target.value)}
+                placeholder="https://drive.google.com/file/d/..."
+              />
+            </Field>
+            <small>
+              Paste a shared Google Drive or Google Docs link so students can
+              open assignment files directly.
+            </small>
+            {driveError && (
+              <p className="error" role="alert">
+                {driveError}
+              </p>
+            )}
+            {drivePreviewUrl && (
+              <div className="actions" style={{ marginTop: 6 }}>
+                <a
+                  href={drivePreviewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-btn"
+                >
+                  <ExternalLink size={14} aria-hidden="true" />
+                  Preview Drive link
+                </a>
+              </div>
+            )}
+          </div>
           <div className="span2">
             <FileUpload
               label="Attachments"
@@ -456,6 +501,18 @@ export function HomeworkDetails() {
           <h3>Instructions</h3>
           <p>{h.instructions}</p>
           <h3>Attachments</h3>
+          {h.driveLink && (
+            <p style={{ marginBottom: 8 }}>
+              <a
+                href={h.driveLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn"
+              >
+                <ExternalLink size={15} /> Open Google Drive Resource
+              </a>
+            </p>
+          )}
           {h.attachments.length ? (
             <>
               <FilesList files={h.attachments} />
@@ -487,26 +544,48 @@ export function HomeworkDetails() {
         </div>
         {results.length ? (
           <DataTable
-            headings={["Student", "Status", "Teacher remarks", "Record"]}
+            headings={["Student", "Status", "Files & Marks", "Teacher feedback", "Record"]}
           >
             {results.map((s) => {
-              const record = db.homeworkSubmissions.find(
+              const legacy = db.homeworkSubmissions.find(
                 (x) => x.homeworkId === id && x.studentId === s.id,
               );
+              const sub = (db.assignmentSubmissions || []).find(
+                (x) => x.assignmentId === id && x.studentId === s.id,
+              );
+              const ev = (db.assignmentEvaluations || []).find(
+                (x) =>
+                  (sub && x.submissionId === sub.id) ||
+                  (x.assignmentId === id && x.studentId === s.id),
+              );
+              const statusText =
+                ev?.status ||
+                sub?.status ||
+                (legacy?.submitted ? "Submitted" : "Pending");
+              const filesCount = (sub?.attachments || []).length;
               return (
                 <tr key={s.id}>
                   <td>
                     <div className="student-name">
-                      <StudentAvatar name={s.name} index={s.roll} />
+                      <StudentAvatar
+                        name={s.name}
+                        index={s.roll}
+                        photo={s.photo}
+                        photoId={s.photoId}
+                      />
                       <b>{s.name}</b>
                     </div>
                   </td>
                   <td data-label="Status">
-                    <StatusBadge>
-                      {record?.submitted ? "Submitted" : "Pending"}
-                    </StatusBadge>
+                    <StatusBadge>{statusText}</StatusBadge>
                   </td>
-                  <td data-label="Remarks">{record?.remarks || "—"}</td>
+                  <td data-label="Files & Marks">
+                    {filesCount > 0 ? `${filesCount} file(s)` : "No files"}
+                    {ev?.marksObtained != null && ` · ${ev.marksObtained}/${h.maxMarks || 100}`}
+                  </td>
+                  <td data-label="Feedback">
+                    {ev?.feedback || legacy?.remarks || "—"}
+                  </td>
                   <td>
                     {h.state === "Published" ? (
                       <button
@@ -514,12 +593,22 @@ export function HomeworkDetails() {
                         onClick={() =>
                           setSelected({
                             student: s,
-                            submitted: record?.submitted || false,
-                            remarks: record?.remarks || "",
+                            sub,
+                            ev,
+                            status:
+                              ev?.status ||
+                              (sub?.status === "Returned for Correction"
+                                ? "Returned for Correction"
+                                : "Evaluated"),
+                            marksObtained: ev?.marksObtained ?? "",
+                            feedback: ev?.feedback || legacy?.remarks || "",
+                            resubmissionAllowed: Boolean(
+                              ev?.resubmissionAllowed ?? h.allowResubmission,
+                            ),
                           })
                         }
                       >
-                        Update record
+                        Evaluate / Review
                       </button>
                     ) : (
                       <small>Read-only</small>
@@ -538,47 +627,122 @@ export function HomeworkDetails() {
           title={"Submission · " + selected.student.name}
           onClose={() => setSelected(null)}
         >
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setBusy(true);
-              if (
-                await run(
-                  homeworkService.track(
-                    id,
-                    selected.student.id,
-                    selected.submitted,
-                    selected.remarks,
-                  ),
-                  "Submission updated",
+          <div style={{ display: "grid", gap: 12 }}>
+            {selected.sub ? (
+              <div
+                style={{
+                  border: "1px solid var(--border)",
+                  borderRadius: 10,
+                  padding: 10,
+                  display: "grid",
+                  gap: 6,
+                }}
+              >
+                <div className="actions between">
+                  <strong>Version {selected.sub.version || 1}</strong>
+                  <StatusBadge>{selected.sub.status}</StatusBadge>
+                </div>
+                {selected.sub.submissionText && (
+                  <p style={{ margin: 0 }}>{selected.sub.submissionText}</p>
+                )}
+                {selected.sub.studentRemarks && (
+                  <small className="muted">
+                    Student note: {selected.sub.studentRemarks}
+                  </small>
+                )}
+                {selected.sub.driveLink && (
+                  <div>
+                    <a
+                      href={selected.sub.driveLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn"
+                    >
+                      <ExternalLink size={15} /> Open Google Drive Submission
+                    </a>
+                  </div>
+                )}
+                {(selected.sub.attachments || []).map((att) => (
+                  <div key={att.id} className="actions between">
+                    <span>{att.name}</span>
+                    <Button
+                      type="button"
+                      onClick={() => downloadStoredFile(att)}
+                    >
+                      Download
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="muted">No online submission uploaded yet by this student.</p>
+            )}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setBusy(true);
+                if (
+                  await run(
+                    homeworkService.evaluateSubmission(id, selected.student.id, {
+                      status: selected.status,
+                      marksObtained: selected.marksObtained,
+                      feedback: selected.feedback,
+                      resubmissionAllowed: selected.resubmissionAllowed,
+                    }),
+                    "Evaluation saved",
+                  )
                 )
-              )
-                setSelected(null);
-              setBusy(false);
-            }}
-          >
-            <Field label="Submission status">
-              <SelectInput
-                label="Submission status"
-                value={selected.submitted ? "Submitted" : "Pending"}
-                onChange={(v) =>
-                  setSelected({ ...selected, submitted: v === "Submitted" })
-                }
-                options={["Pending", "Submitted"]}
-              />
-            </Field>
-            <Field label="Teacher remarks">
-              <textarea
-                value={selected.remarks}
-                onChange={(e) =>
-                  setSelected({ ...selected, remarks: e.target.value })
-                }
-              />
-            </Field>
-            <Button type="submit" kind="primary" disabled={busy}>
-              Save record
-            </Button>
-          </form>
+                  setSelected(null);
+                setBusy(false);
+              }}
+            >
+              <Field label="Evaluation Status">
+                <SelectInput
+                  label="Evaluation Status"
+                  value={selected.status}
+                  onChange={(v) => setSelected({ ...selected, status: v })}
+                  options={["Evaluated", "Returned for Correction", "Under Review"]}
+                />
+              </Field>
+              {h.maxMarks && (
+                <Field label={`Marks (max ${h.maxMarks})`}>
+                  <input
+                    type="number"
+                    min={0}
+                    max={h.maxMarks}
+                    value={selected.marksObtained}
+                    onChange={(e) =>
+                      setSelected({ ...selected, marksObtained: e.target.value })
+                    }
+                  />
+                </Field>
+              )}
+              <Field label="Teacher Feedback">
+                <textarea
+                  value={selected.feedback}
+                  onChange={(e) =>
+                    setSelected({ ...selected, feedback: e.target.value })
+                  }
+                />
+              </Field>
+              <label className="check-label">
+                <input
+                  type="checkbox"
+                  checked={selected.resubmissionAllowed}
+                  onChange={(e) =>
+                    setSelected({
+                      ...selected,
+                      resubmissionAllowed: e.target.checked,
+                    })
+                  }
+                />
+                Allow student resubmission
+              </label>
+              <Button type="submit" kind="primary" disabled={busy}>
+                Save evaluation
+              </Button>
+            </form>
+          </div>
         </Modal>
       )}
       {dialog === "remove" && (

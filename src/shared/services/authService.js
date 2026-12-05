@@ -7,9 +7,12 @@ import {
 } from "../database/database.js";
 import { STORAGE_KEYS } from "../constants/storageKeys.js";
 import {
+  DEMO_CLERK_IDENTITY,
+  DEMO_STUDENT_IDENTITY,
   DEMO_TEACHER_ID,
   DEMO_TEACHER_IDENTITY,
 } from "../constants/demoAuth.js";
+import { hasClerkPermission } from "../utils/clerkPermissions.js";
 
 const key = STORAGE_KEYS.DEMO_SESSION;
 const contextKey = "mta.portal.context";
@@ -80,15 +83,72 @@ export function sessionFor(db) {
 }
 export const homeFor = (session) =>
   session
-    ? ["admin", "teacher"].includes(session.role)
-      ? "/" + session.role + "/dashboard"
-      : "/" + session.role
+    ? session.role === "admin" && session.actingRole
+      ? session.actingRole === "clerk"
+        ? "/clerk/dashboard"
+        : "/" + session.actingRole
+      : ["admin", "teacher", "clerk"].includes(session.role)
+        ? "/" + session.role + "/dashboard"
+        : "/" + session.role
     : "/teacher/login";
 export function requireAdmin(db) {
   const actor = sessionFor(db);
   if (actor?.role !== "admin" || actor.actingTeacherId || actor.actingProfileId)
     throw Error("Sign in to the Super Admin workspace to make this change.");
   return actor;
+}
+export function requireClerk(
+  db,
+  requiredPermission = null,
+  { allowPreview = false } = {},
+) {
+  const actor = sessionFor(db);
+  const isClerkUser =
+    actor?.role === "clerk" &&
+    db.clerks?.some((c) => c.id === actor.profileId && c.status !== "Archived");
+  const isAdminActingAsClerk =
+    actor?.role === "admin" &&
+    actor?.actingRole === "clerk" &&
+    db.clerks?.some(
+      (c) => c.id === actor.actingProfileId && c.status !== "Archived",
+    );
+  if (!isClerkUser && !isAdminActingAsClerk) {
+    throw Error("Sign in with an active clerk account to continue.");
+  }
+  if (!allowPreview && actor.mode === "Preview") {
+    throw Error("Preview Mode is read-only. Switch to Administrative Mode to save changes.");
+  }
+  if (requiredPermission && !hasClerkPermission(db, actor, requiredPermission)) {
+    throw Error("Your clerk account does not have permission for this action.");
+  }
+  return {
+    ...actor,
+    clerkProfileId: isAdminActingAsClerk ? actor.actingProfileId : actor.profileId,
+  };
+}
+export function requireStudent(db, { allowPreview = false } = {}) {
+  const actor = sessionFor(db);
+  const isStudentUser =
+    actor?.role === "student" &&
+    db.students?.some((s) => s.id === actor.profileId && s.status !== "Archived");
+  const isAdminPreviewStudent =
+    actor?.role === "admin" &&
+    actor?.actingRole === "student" &&
+    db.students?.some(
+      (s) => s.id === actor.actingProfileId && s.status !== "Archived",
+    );
+  if (!isStudentUser && !isAdminPreviewStudent) {
+    throw Error("Sign in with an active student account to continue.");
+  }
+  if (!allowPreview && actor.mode === "Preview") {
+    throw Error(
+      "Preview Mode is read-only. Administrators cannot submit student actions on behalf of a student.",
+    );
+  }
+  return {
+    ...actor,
+    studentId: isAdminPreviewStudent ? actor.actingProfileId : actor.profileId,
+  };
 }
 export const authService = {
   current() {
@@ -104,23 +164,47 @@ export const authService = {
     }
   },
   async login(identifier, password, remember = false, demo = false) {
-    const db = readDatabase(),
-      id = (demo ? DEMO_TEACHER_IDENTITY.employeeId : identifier)
-        .trim()
-        .toLowerCase();
+    const db = readDatabase();
+    const demoIdentity =
+      demo === "clerk"
+        ? DEMO_CLERK_IDENTITY
+        : demo === "student"
+          ? DEMO_STUDENT_IDENTITY
+          : DEMO_TEACHER_IDENTITY;
+    const useDemo = Boolean(demo);
+    const id = (
+      useDemo
+        ? ["clerk", "student"].includes(demo)
+          ? demoIdentity.loginId
+          : demoIdentity.employeeId
+        : identifier
+    )
+      .trim()
+      .toLowerCase();
     const user = db.users.find(
       (u) =>
         u.loginId.toLowerCase() === id ||
         (u.role === "teacher" &&
           db.teachers
             .find((t) => t.id === u.profileId)
-            ?.email?.toLowerCase() === id),
+            ?.email?.toLowerCase() === id) ||
+        (u.role === "clerk" &&
+          db.clerks?.some(
+            (c) =>
+              c.id === u.profileId &&
+              (c.email?.toLowerCase() === id ||
+                c.employeeId?.toLowerCase() === id),
+          )) ||
+        (u.role === "student" &&
+          db.students?.some(
+            (s) => s.id === u.profileId && s.admission?.toLowerCase() === id,
+          )),
     );
     if (
       !user ||
       user.status !== "Active" ||
       (await verifier(
-        demo ? DEMO_TEACHER_IDENTITY.password : password,
+        useDemo ? demoIdentity.password : password,
         user.salt,
       )) !== user.verifier
     )
@@ -160,6 +244,35 @@ export const authService = {
         { mode },
       );
       return { adminId: actor.userId, actingTeacherId: teacherId, mode };
+    });
+    sessionStorage.setItem(contextKey, JSON.stringify(ctx));
+    notify();
+  },
+  async openClerk(clerkId, mode = "Preview") {
+    if (!["Preview", "Administrative"].includes(mode))
+      throw Error("Choose a valid access mode.");
+    const ctx = await transaction((db) => {
+      const actor = requireAdmin(db);
+      const clerk = db.clerks.find(
+        (c) => c.id === clerkId && c.status !== "Archived",
+      );
+      if (!clerk) throw Error("Clerk unavailable.");
+      audit(
+        db,
+        { ...actor, actingRole: "clerk", actingProfileId: clerkId },
+        "Opened clerk " + mode + " Mode",
+        "clerks",
+        clerkId,
+        null,
+        { mode },
+      );
+      return {
+        adminId: actor.userId,
+        actingRole: "clerk",
+        actingProfileId: clerkId,
+        mode,
+        displayName: clerk.name,
+      };
     });
     sessionStorage.setItem(contextKey, JSON.stringify(ctx));
     notify();

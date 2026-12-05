@@ -269,7 +269,7 @@ test("9. Clerk and student accounts, permissions and role routing", async () => 
     permissions: ["Student registration"],
   });
   await signIn(clerk);
-  assert.equal(homeFor(authService.getSession()), "/clerk");
+  assert.equal(homeFor(authService.getSession()), "/clerk/dashboard");
   assert.throws(readAdminWorkspace);
   await assert.rejects(registerPerson("teacher", { name: "Unauthorized" }));
   await admin();

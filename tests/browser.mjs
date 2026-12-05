@@ -145,11 +145,16 @@ try {
   await label("Assignment title").fill("Browser-test geometry");
   await label("Description").fill("Review two examples.");
   await label("Instructions").fill("Show your working.");
+  await label("Direct Google Drive link (optional)").fill(
+    "https://drive.google.com/file/d/teacher-geometry-pack/view?usp=sharing",
+  );
+  await p.getByRole("link", { name: "Preview Drive link" }).waitFor();
   await click("Save draft");
   await heading("Homework & assignments");
   await p
     .getByRole("link", { name: "Browser-test geometry", exact: true })
     .click();
+  await p.getByRole("link", { name: "Open Google Drive Resource" }).waitFor();
   await click("Publish");
   await headingOrText("Homework published");
 

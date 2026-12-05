@@ -1,13 +1,123 @@
-export const clerkPermissions = [
-  "Student registration",
-  "Admission management",
-  "Student record editing",
-  "Document management",
-  "Attendance record viewing",
-  "Fee collection",
-  "Receipt generation",
-  "Report generation",
-];
+export const CLERK_PERMISSION_GROUPS = Object.freeze([
+  {
+    group: "Students & Guardians",
+    items: [
+      { key: "students.view", label: "View students" },
+      { key: "students.create", label: "Register new students & convert admissions" },
+      { key: "students.edit", label: "Edit student profiles & records" },
+      { key: "students.transfer", label: "Transfer students between classes/sections" },
+      { key: "students.promote", label: "Promote students across sessions" },
+      { key: "students.archive", label: "Withdraw or archive students" },
+      { key: "guardians.view", label: "View parent & guardian directory" },
+      { key: "guardians.edit", label: "Edit parent & guardian contact details" },
+      { key: "documents.manage", label: "Manage & verify student documents" },
+    ],
+  },
+  {
+    group: "Fees & Finance",
+    items: [
+      { key: "fees.view", label: "View fee ledgers, structures & instalments" },
+      { key: "fees.collect", label: "Record fee payments" },
+      { key: "fees.configure", label: "Configure fee categories, structures & instalments" },
+      { key: "fees.concession.request", label: "Submit fee concession requests" },
+      { key: "fees.receipt.generate", label: "Generate & download fee receipts" },
+      { key: "fees.receipt.cancel.request", label: "Request receipt cancellation / correction" },
+      { key: "fees.refund.request", label: "Submit fee refund / adjustment requests" },
+    ],
+  },
+  {
+    group: "Teachers & Timetable",
+    items: [
+      { key: "teachers.view", label: "View teacher directory & allocations" },
+      { key: "teachers.assign", label: "Update teacher class/subject assignments" },
+      { key: "timetable.view", label: "View class & teacher timetables" },
+      { key: "timetable.create", label: "Create timetable slots" },
+      { key: "timetable.edit", label: "Edit timetable slots" },
+      { key: "timetable.publish", label: "Publish timetables across portals" },
+    ],
+  },
+  {
+    group: "Examinations & Results",
+    items: [
+      { key: "examinations.create", label: "Create examinations" },
+      { key: "examinations.edit", label: "Edit draft/active examinations" },
+      { key: "examinations.schedule", label: "Manage exam date sheets & rooms" },
+      { key: "examinations.monitor", label: "Monitor marks submissions" },
+      { key: "marks.view", label: "View examination marks" },
+      { key: "marks.edit", label: "Enter/edit marks if authorised" },
+      { key: "results.view", label: "View generated results & report cards" },
+      { key: "results.export", label: "Download & export result PDFs" },
+      { key: "results.publish", label: "Publish approved examination results" },
+    ],
+  },
+  {
+    group: "Attendance & Operations",
+    items: [
+      { key: "attendance.view", label: "View student & staff attendance" },
+      { key: "attendance.correct", label: "Correct or submit attendance adjustments" },
+      { key: "certificates.generate", label: "Generate school certificates" },
+      { key: "notices.publish", label: "Publish notices & academic events" },
+      { key: "reports.export", label: "Generate & export administrative reports" },
+    ],
+  },
+]);
+
+export const clerkPermissions = Object.freeze(
+  CLERK_PERMISSION_GROUPS.flatMap((g) => g.items.map((item) => item.key)),
+);
+
+export const CLERK_PERMISSION_LABELS = Object.freeze(
+  Object.fromEntries(
+    CLERK_PERMISSION_GROUPS.flatMap((g) =>
+      g.items.map((item) => [item.key, item.label]),
+    ),
+  ),
+);
+
+export const DEFAULT_CLERK_PERMISSIONS = Object.freeze([
+  "students.view",
+  "students.create",
+  "students.edit",
+  "students.transfer",
+  "students.promote",
+  "guardians.view",
+  "guardians.edit",
+  "documents.manage",
+  "fees.view",
+  "fees.collect",
+  "fees.configure",
+  "fees.concession.request",
+  "fees.receipt.generate",
+  "fees.receipt.cancel.request",
+  "fees.refund.request",
+  "teachers.view",
+  "timetable.view",
+  "timetable.create",
+  "timetable.edit",
+  "timetable.publish",
+  "examinations.create",
+  "examinations.edit",
+  "examinations.schedule",
+  "examinations.monitor",
+  "marks.view",
+  "results.view",
+  "results.export",
+  "attendance.view",
+  "certificates.generate",
+  "notices.publish",
+  "reports.export",
+]);
+
+export const LEGACY_CLERK_PERMISSION_MAP = Object.freeze({
+  "Student registration": ["students.view", "students.create"],
+  "Admission management": ["students.view", "students.create"],
+  "Student record editing": ["students.view", "students.edit"],
+  "Document management": ["documents.manage"],
+  "Attendance record viewing": ["attendance.view"],
+  "Fee collection": ["fees.view", "fees.collect", "fees.receipt.generate"],
+  "Receipt generation": ["fees.receipt.generate"],
+  "Report generation": ["reports.export"],
+});
 export const teachingPermissions = [
   "Student attendance",
   "Homework",
@@ -26,6 +136,9 @@ export const writePermission = {
   attendanceCorrectionRequests: "Student attendance",
   homework: "Homework",
   homeworkSubmissions: "Homework",
+  assignmentSubmissions: "Homework",
+  assignmentEvaluations: "Homework",
+  learningResources: "Homework",
   syllabi: "Syllabus progress",
   syllabusChapters: "Syllabus progress",
   syllabusTopics: "Syllabus progress",

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Eye, ShieldCheck, GraduationCap } from "lucide-react";
+import { Eye, ShieldCheck, GraduationCap, FileSpreadsheet } from "lucide-react";
 import { authService } from "../../shared/services/authService.js";
 import { schoolSettings } from "../../shared/services/adminService.js";
 import {
@@ -15,13 +15,17 @@ export function PortalAccess({ db }) {
   const [params] = useSearchParams(),
     [id, setId] = useState(params.get("teacher") || db.teachers[0]?.id || ""),
     [mode, setMode] = useState("Preview"),
+    [clerkId, setClerkId] = useState(
+      params.get("clerk") || db.clerks?.[0]?.id || "",
+    ),
+    [clerkMode, setClerkMode] = useState("Preview"),
     [error, setError] = useState(""),
     go = useNavigate();
   return (
     <>
       <PageHeader
         title="Portal access"
-        subtitle="Open a teacher workspace using your administrator account."
+        subtitle="Open teacher or clerk workspaces using your administrator account."
       />
       <Panel title="Teacher workspace" icon={GraduationCap}>
         <form
@@ -74,6 +78,66 @@ export function PortalAccess({ db }) {
           {error && <p className="error">{error}</p>}
           <Button kind="primary" type="submit">
             Open Teacher Portal
+          </Button>
+        </form>
+      </Panel>
+      <Panel title="Clerk workspace" icon={FileSpreadsheet}>
+        <form
+          className="padded"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              await authService.openClerk(clerkId, clerkMode);
+              go("/clerk/dashboard");
+            } catch (err) {
+              setError(err.message);
+            }
+          }}
+        >
+          <Field label="Select clerk">
+            <select
+              value={clerkId}
+              onChange={(e) => setClerkId(e.target.value)}
+              required
+            >
+              {(db.clerks || [])
+                .filter((c) => c.status !== "Archived")
+                .map((c) => (
+                  <option value={c.id} key={c.id}>
+                    {c.name} · {c.employeeId}
+                  </option>
+                ))}
+            </select>
+          </Field>
+          <div className="access-modes">
+            {[
+              [
+                "Preview",
+                Eye,
+                "Inspect student records, fee ledgers, timetables and notices in read-only mode.",
+              ],
+              [
+                "Administrative",
+                ShieldCheck,
+                "Operate Clerk modules within configured clerk permissions and record actions in the audit log.",
+              ],
+            ].map(([m, Icon, desc]) => (
+              <label key={m} className={clerkMode === m ? "selected" : ""}>
+                <Icon size={22} />
+                <input
+                  type="radio"
+                  name="clerkMode"
+                  checked={clerkMode === m}
+                  onChange={() => setClerkMode(m)}
+                />
+                <strong>{m} Mode</strong>
+                <small>{desc}</small>
+              </label>
+            ))}
+          </div>
+          {error && <p className="error">{error}</p>}
+          <Button kind="primary" type="submit" disabled={!clerkId}>
+            Open Clerk Portal
           </Button>
         </form>
       </Panel>

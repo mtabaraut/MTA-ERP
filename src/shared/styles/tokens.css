@@ -9,6 +9,7 @@
 }
 :root {
   --primary: #2563eb;
+  --accent: #2563eb;
   --link: #245abc;
   --sidebar: #14243d;
   --page: #f8fafc;
@@ -37,6 +38,7 @@
   --border: #344155;
   --hover: #233247;
   --soft: #233957;
+  --accent: #60a5fa;
   --link: #9abfff;
   --shadow: none;
   color-scheme: dark;

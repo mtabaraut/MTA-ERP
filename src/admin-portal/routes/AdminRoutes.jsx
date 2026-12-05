@@ -388,7 +388,16 @@ export default function AdminRoutes() {
   if (session.role !== "admin")
     return <Navigate to={homeFor(session)} replace />;
   if (session.actingRole)
-    return <Navigate to={"/" + session.actingRole} replace />;
+    return (
+      <Navigate
+        to={
+          session.actingRole === "clerk"
+            ? "/clerk/dashboard"
+            : "/" + session.actingRole
+        }
+        replace
+      />
+    );
   if (session.actingTeacherId)
     return <Navigate to="/teacher/dashboard" replace />;
   return <AdminWorkspace />;

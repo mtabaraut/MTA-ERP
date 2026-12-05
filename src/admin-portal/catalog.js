@@ -292,6 +292,7 @@ export const forms = {
     f("assigned", "Assigned date", "date", true),
     f("due", "Due date", "date", true),
     f("maxMarks", "Maximum marks", "number"),
+    f("driveLink", "Direct Google Drive link (optional)", "url"),
     f("state", "Publication", ["Published", "Draft"]),
   ],
   tasks: [
