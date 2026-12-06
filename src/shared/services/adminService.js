@@ -4,7 +4,13 @@ import {
   teachingPermissions,
 } from "../constants/permissions.js";
 import { audit, readDatabase, transaction, uid } from "../database/database.js";
-import { requireAdmin, requireClerk, verifier } from "./authService.js";
+import {
+  requireAdmin,
+  requireClerk,
+  verifier,
+  provisionFirebaseAuthUser,
+} from "./authService.js";
+import { readEnv } from "../utils/env.js";
 import { ensureExaminationSchema } from "./examinationMigration.js";
 import {
   today,
@@ -18,6 +24,7 @@ import { normalizeGoogleDriveLink } from "../utils/validation.js";
 import {
   isValidStudentMobile,
   normalizeStudentMobile,
+  studentIdToAuthEmail,
 } from "../utils/studentId.js";
 import { generateTemporaryPassword } from "../utils/passwordPolicy.js";
 
@@ -137,9 +144,10 @@ async function account(db, role, profile, input) {
     isInactive = input.accountStatus === "Inactive",
     accountStatus = isInactive ? "Disabled" : "Active",
     user = {
-      id: uid(),
-      uid: profile.authUid || uid(),
-      authUid: profile.authUid || "",
+      id: input.authUid || profile.authUid || uid(),
+      uid: input.authUid || profile.authUid || uid(),
+      authUid: input.authUid || profile.authUid || "",
+      authEmail: input.authEmail || "",
       profileId: profile.id,
       ...(role === "student" ? { studentId: profile.studentId } : {}),
       name: profile.name,
@@ -199,17 +207,60 @@ async function account(db, role, profile, input) {
 }
 
 export async function registerPerson(role, input) {
-  if(isFirebaseConfigured()){
+  if (isFirebaseConfigured() && readEnv("VITE_FIREBASE_USE_FUNCTIONS") === "true") {
     requireAdmin(readDatabase());
-    return callBackend("registerSchoolPerson",{role,input:{...input,idempotencyKey:input.idempotencyKey || crypto.randomUUID()}});
+    return callBackend("registerSchoolPerson", {
+      role,
+      input: { ...input, idempotencyKey: input.idempotencyKey || crypto.randomUUID() },
+    });
+  }
+  const nextInput = { ...input };
+  if (isFirebaseConfigured()) {
+    const db = readDatabase();
+    requireAdmin(db);
+    check(tables[role], "Choose a supported role.");
+    const tempPassword =
+      nextInput.temporaryPassword ||
+      (role === "student"
+        ? generateTemporaryPassword(14)
+        : "Mta-" + uid().slice(0, 12));
+    const normalizedMobile = normalizeStudentMobile(
+      nextInput.phone || nextInput.mobile || nextInput.loginId || "",
+    );
+    let authEmail = "";
+    if (role === "student") {
+      check(
+        isValidStudentMobile(normalizedMobile),
+        "Enter a valid 10-digit mobile number for Student ID.",
+      );
+      authEmail = studentIdToAuthEmail(normalizedMobile);
+    } else if (isValidStudentMobile(normalizedMobile)) {
+      authEmail = `${normalizedMobile}@staff.mta.local`;
+    } else if (String(nextInput.email || "").includes("@")) {
+      authEmail = String(nextInput.email).trim().toLowerCase();
+    } else {
+      const loginSlug = String(nextInput.loginId || nextInput.employeeId || uid())
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, "");
+      authEmail = `${loginSlug}@staff.mta.local`;
+    }
+    const createdAuth = await provisionFirebaseAuthUser({
+      email: authEmail,
+      password: tempPassword,
+      displayName: nextInput.name || normalizedMobile || authEmail,
+    });
+    nextInput.authUid = createdAuth.uid;
+    nextInput.authEmail = createdAuth.email;
+    nextInput.temporaryPassword = tempPassword;
   }
   return transaction(async (db) => {
     const actor = requireAdmin(db);
     check(tables[role], "Choose a supported role.");
     db.idempotencyRequests ??= [];
-    if (role === "student" && input.idempotencyKey) {
+    if (role === "student" && nextInput.idempotencyKey) {
       const existingReq = db.idempotencyRequests.find(
-        (r) => r.key === `reg_stu_${input.idempotencyKey}`,
+        (r) => r.key === `reg_stu_${nextInput.idempotencyKey}`,
       );
       if (existingReq) {
         return {
@@ -258,12 +309,10 @@ export async function registerPerson(role, input) {
       } else {
         profile.studentId = "";
       }
-      profile.authUid = `fb-stu-${uid().slice(0, 12)}`;
+      profile.authUid = nextInput.authUid || `fb-stu-${uid().slice(0, 12)}`;
       profile.provisioningStatus = "Provisioned";
       profile.accountStatus =
-        input.accountStatus === "Inactive"
-          ? "Disabled"
-          : "Password Setup Pending";
+        nextInput.accountStatus === "Inactive" ? "Disabled" : "Active";
       profile.createdBy = actor.userId;
       enrol(db, profile, input);
       if (input.guardianName || input.phone)
@@ -287,7 +336,7 @@ export async function registerPerson(role, input) {
       profile.photo = input.photo || "/crest.svg";
     }
     list.unshift(profile);
-    const credentials = await account(db, role, profile, input);
+    const credentials = await account(db, role, profile, nextInput);
     if (role === "student" && input.idempotencyKey) {
       const safeSnapshot = { ...credentials };
       delete safeSnapshot.temporaryPassword;

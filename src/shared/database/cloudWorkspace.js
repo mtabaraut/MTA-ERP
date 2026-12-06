@@ -6,7 +6,9 @@ import {
   query,
   where,
   runTransaction,
+  setDoc,
 } from "firebase/firestore";
+import { readEnv } from "../utils/env.js";
 import {
   getFirebaseAuth,
   getFirestoreDb,
@@ -150,22 +152,41 @@ async function open(uid, version) {
           reject(Error("Session changed."));
           return;
         }
+        let settled = false;
+        const finishResolve = () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve();
+          }
+        };
+        const finishReject = (err) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            reject(err);
+          }
+        };
+        const timer = setTimeout(() => {
+          finishResolve();
+        }, 8000);
         const stop = onSnapshot(
           ref,
           { includeMetadataChanges: true },
           (snap) => {
-            if (
-              version !== generation ||
-              snap.metadata.fromCache ||
-              snap.metadata.hasPendingWrites
-            )
+            if (version !== generation) {
+              finishReject(Error("Session changed."));
               return;
+            }
+            if (snap.metadata.hasPendingWrites) return;
             apply(snap);
-            resolve();
+            if (!snap.metadata.fromCache) {
+              finishResolve();
+            }
             if (active === data) changed();
           },
           (err) => {
-            reject(err);
+            finishReject(err);
             if (version === generation && active === data) {
               closeCloudWorkspace();
               window.dispatchEvent(
@@ -174,7 +195,10 @@ async function open(uid, version) {
             }
           },
         );
-        stops.push(stop);
+        stops.push(() => {
+          stop();
+          finishReject(Error("Session changed."));
+        });
       }),
     );
   }
@@ -384,5 +408,30 @@ export async function commitCloudChange(operation) {
         else tx.set(refs[i], op.data, { merge: op.merge ?? false });
       }
     });
+  if (
+    readEnv("VITE_FIREBASE_USE_FUNCTIONS") !== "true" &&
+    ops.some((op) => op.collection === "teacherAssignments")
+  ) {
+    const teacherIds = new Set();
+    for (const op of ops) {
+      if (op.collection !== "teacherAssignments") continue;
+      const prevRow = before.teacherAssignments?.find((r) => r.id === op.id);
+      if (prevRow?.teacherId) teacherIds.add(prevRow.teacherId);
+      if (op.data?.teacherId) teacherIds.add(op.data.teacherId);
+    }
+    await Promise.all(
+      [...teacherIds].map((tId) => {
+        const classIds = [
+          ...new Set(
+            (after.teacherAssignments || [])
+              .filter((a) => a.teacherId === tId && a.status !== "Archived")
+              .map((a) => a.classId)
+              .filter(Boolean),
+          ),
+        ];
+        return setDoc(doc(getFirestoreDb(), "teacherAccess", tId), { classIds });
+      }),
+    );
+  }
   return result;
 }

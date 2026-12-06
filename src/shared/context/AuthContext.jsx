@@ -8,7 +8,11 @@ import {
   useEffect,
   useState,
 } from "react";
-import { authService, subscribeSession } from "../services/authService.js";
+import {
+  authService,
+  isBootstrappingAdmin,
+  subscribeSession,
+} from "../services/authService.js";
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
 export function AuthProvider({ children }) {
@@ -20,6 +24,7 @@ export function AuthProvider({ children }) {
     let run=0;
     const auth=getFirebaseAuth();
     async function restore(user) {
+      if (isBootstrappingAdmin()) return;
       const id=++run;
       setLoading(true); setError(""); setSession(null);
       try {
@@ -51,6 +56,7 @@ export function AuthProvider({ children }) {
       value={{
         auth: Boolean(session),
         session,
+        refresh,
         setAuth: refresh,
         logout: () => authService.logout(),
       }}

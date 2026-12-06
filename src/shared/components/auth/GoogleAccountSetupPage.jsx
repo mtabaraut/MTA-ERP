@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ShieldCheck, Mail, AlertCircle, LogOut } from "lucide-react";
 import { Brand, Panel, ThemeToggle } from "@/shared/components/ui/index.jsx";
@@ -15,6 +15,24 @@ export default function GoogleAccountSetupPage() {
   const [error, setError] = useState("");
   const [demoGoogleEmail, setDemoGoogleEmail] = useState("");
 
+  useEffect(() => {
+    let active = true;
+    authService
+      .consumeGoogleRedirectResult("link")
+      .then(async (res) => {
+        if (!active || !res?.ok) return;
+        await refresh();
+        notify("Google recovery account linked successfully.", "success");
+        navigate(homeFor({ ...session, googleLinked: true }), { replace: true });
+      })
+      .catch((err) => {
+        if (active) setError(err?.message || "Could not complete Google linking.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [navigate, notify, refresh, session]);
+
   if (!session) {
     return null;
   }
@@ -24,9 +42,10 @@ export default function GoogleAccountSetupPage() {
     setError("");
     setBusy(true);
     try {
-      await authService.linkGoogleAccount(
+      const res = await authService.linkGoogleAccount(
         isFirebaseConfigured() ? {} : { googleEmail: demoGoogleEmail },
       );
+      if (res?.redirected) return;
       await refresh();
       notify("Google recovery account linked successfully.", "success");
       const nextHome = homeFor({ ...session, googleLinked: true });

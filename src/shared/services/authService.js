@@ -1,5 +1,41 @@
-import { browserSessionPersistence, browserLocalPersistence, setPersistence, signInWithCustomToken, signOut as firebaseSignOut } from "firebase/auth";
-import { callBackend, getFirebaseAuth, isFirebaseConfigured } from "../../config/firebase/index.js";
+import {
+  browserSessionPersistence,
+  browserLocalPersistence,
+  setPersistence,
+  signInWithCustomToken,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
+  deleteUser,
+  getAuth,
+  signOut as firebaseSignOut,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword,
+  GoogleAuthProvider,
+  linkWithPopup,
+  linkWithRedirect,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+} from "firebase/auth";
+import { getApps, initializeApp } from "firebase/app";
+import {
+  doc,
+  getDocFromServer,
+  serverTimestamp,
+  setDoc,
+} from "firebase/firestore";
+import {
+  callBackend,
+  getFirebaseAuth,
+  getFirebaseConfig,
+  getFirestoreDb,
+  isFirebaseConfigured,
+} from "../../config/firebase/index.js";
+import { readEnv } from "../utils/env.js";
+import { seed } from "../../teacher-portal/data/seed.js";
+import { SCHOOL_WORKSPACE_ID } from "../../teacher-portal/services/firestoreSync.js";
 import { closeCloudWorkspace } from "../database/cloudWorkspace.js";
 import {
   hydrateDatabaseFromFirestore,
@@ -24,7 +60,54 @@ import {
 
 const key = STORAGE_KEYS.DEMO_SESSION;
 let pendingRecovery = null;
+let bootstrappingAdmin = false;
+export const isBootstrappingAdmin = () => bootstrappingAdmin;
 const contextKey = "mta.portal.context";
+const isCloudFunctionsEnabled = () => readEnv("VITE_FIREBASE_USE_FUNCTIONS") === "true";
+
+function resolveLoginEmailCandidates(identifier) {
+  const clean = String(identifier || "").trim();
+  if (!clean) return [];
+  if (clean.includes("@")) return [clean.toLowerCase()];
+  if (clean.toLowerCase() === "admin") return ["admin@mta.local"];
+  const normalizedMobile = normalizeStudentMobile(clean);
+  if (isValidStudentMobile(normalizedMobile)) {
+    return [
+      `${normalizedMobile}@student.mta.local`,
+      `${normalizedMobile}@staff.mta.local`,
+      `${normalizedMobile}@mta.local`,
+    ];
+  }
+  const slug = clean.toLowerCase().replace(/\s+/g, "");
+  return [`${slug}@staff.mta.local`, `${slug}@mta.local`];
+}
+
+export async function provisionFirebaseAuthUser({
+  email,
+  password,
+  displayName = "",
+}) {
+  const config = getFirebaseConfig();
+  const secondaryApp =
+    getApps().find((a) => a.name === "SecondaryProvisioner") ||
+    initializeApp(config, "SecondaryProvisioner");
+  const secondaryAuth = getAuth(secondaryApp);
+  try {
+    const cred = await createUserWithEmailAndPassword(
+      secondaryAuth,
+      String(email).trim().toLowerCase(),
+      password,
+    );
+    if (displayName) {
+      await updateProfile(cred.user, {
+        displayName: String(displayName).trim(),
+      });
+    }
+    return { uid: cred.user.uid, email: cred.user.email };
+  } finally {
+    await firebaseSignOut(secondaryAuth).catch(() => {});
+  }
+}
 export const AUTH_EVENT = "mta-session-change";
 function notify() {
   if (typeof window !== "undefined")
@@ -202,10 +285,63 @@ export const authService = {
   async login(identifier, password, remember = false) {
     if (isFirebaseConfigured()) {
       const auth = getFirebaseAuth();
-      await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
-      const {token} = await callBackend("schoolLogin", {identifier, password});
+      await setPersistence(
+        auth,
+        remember ? browserLocalPersistence : browserSessionPersistence,
+      );
       sessionStorage.removeItem(contextKey);
-      await signInWithCustomToken(auth, token);
+      if (isCloudFunctionsEnabled()) {
+        const { token } = await callBackend("schoolLogin", {
+          identifier,
+          password,
+        });
+        await signInWithCustomToken(auth, token);
+      } else {
+        const candidates = resolveLoginEmailCandidates(identifier);
+        if (!candidates.length || !password) {
+          throw Error("Invalid login ID or password.");
+        }
+        let loggedIn = false;
+        let lastErr = null;
+        for (const emailCandidate of candidates) {
+          try {
+            await signInWithEmailAndPassword(auth, emailCandidate, password);
+            loggedIn = true;
+            break;
+          } catch (err) {
+            lastErr = err;
+            if (
+              ![
+                "auth/user-not-found",
+                "auth/invalid-credential",
+                "auth/wrong-password",
+                "auth/invalid-email",
+              ].includes(err?.code)
+            ) {
+              throw err;
+            }
+          }
+        }
+        if (!loggedIn) {
+          throw Error(
+            lastErr?.code === "auth/too-many-requests"
+              ? "Too many login attempts. Try again later."
+              : "Invalid login ID or password.",
+          );
+        }
+        const snap = await getDocFromServer(
+          doc(getFirestoreDb(), "users", auth.currentUser.uid),
+        );
+        const userData = snap.data();
+        if (
+          !snap.exists() ||
+          userData?.status !== "Active" ||
+          userData?.accountStatus === "Disabled"
+        ) {
+          await firebaseSignOut(auth);
+          throw Error("Account is inactive or not registered.");
+        }
+      }
       await hydrateDatabaseFromFirestore();
       notify();
       return this.getSession();
@@ -395,11 +531,6 @@ export const authService = {
     }
 
     if (isFirebaseConfigured()) {
-      const {
-        EmailAuthProvider,
-        reauthenticateWithCredential,
-        updatePassword,
-      } = await import("firebase/auth");
       const auth = getFirebaseAuth();
       if (!auth.currentUser?.email) {
         throw Error("Sign in to your own account.");
@@ -410,7 +541,21 @@ export const authService = {
       );
       await reauthenticateWithCredential(auth.currentUser, credential);
       await updatePassword(auth.currentUser, newPassword);
-      await callBackend("recordPasswordChangeMetadata", {});
+      if (isCloudFunctionsEnabled()) {
+        await callBackend("recordPasswordChangeMetadata", {});
+      } else {
+        await setDoc(
+          doc(getFirestoreDb(), "users", auth.currentUser.uid),
+          {
+            passwordChangedAt: new Date().toISOString(),
+            mustChangePassword: false,
+            passwordChangeRequired: false,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
+      }
+      await hydrateDatabaseFromFirestore();
       notify();
       return;
     }
@@ -447,17 +592,49 @@ export const authService = {
 
   async linkGoogleAccount({ googleEmail = "", googleProviderUid = "" } = {}) {
     if (isFirebaseConfigured()) {
-      const { GoogleAuthProvider, linkWithPopup } = await import("firebase/auth");
       const auth = getFirebaseAuth();
       if (!auth.currentUser) {
         throw Error("Sign in to your ERP account first.");
       }
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
-      await linkWithPopup(auth.currentUser, provider);
-      const result = await callBackend("completeGoogleAccountLink", {});
+      try {
+        await linkWithPopup(auth.currentUser, provider);
+      } catch (err) {
+        if (err?.code === "auth/popup-blocked") {
+          await linkWithRedirect(auth.currentUser, provider);
+          return { ok: true, redirected: true };
+        }
+        throw err;
+      }
+      if (isCloudFunctionsEnabled()) {
+        const result = await callBackend("completeGoogleAccountLink", {});
+        await hydrateDatabaseFromFirestore();
+        notify();
+        return result;
+      }
+      const googleProvider = (auth.currentUser.providerData || []).find(
+        (p) => p.providerId === "google.com",
+      );
+      const linkedEmail = String(googleProvider?.email || "").trim().toLowerCase();
+      const linkedUid = String(googleProvider?.uid || "").trim();
+      const nowIso = new Date().toISOString();
+      await setDoc(
+        doc(getFirestoreDb(), "users", auth.currentUser.uid),
+        {
+          authUid: auth.currentUser.uid,
+          googleLinked: true,
+          googleEmail: linkedEmail,
+          googleProviderUid: linkedUid,
+          recoveryEmail: linkedEmail,
+          googleLinkedAt: nowIso,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+      await hydrateDatabaseFromFirestore();
       notify();
-      return result;
+      return { ok: true, googleLinked: true, googleEmail: linkedEmail };
     }
 
     const cleanEmail = String(googleEmail || "").trim().toLowerCase();
@@ -502,14 +679,50 @@ export const authService = {
       throw Error("Enter a valid 10-digit registered mobile number.");
     }
     if (isFirebaseConfigured()) {
-      const { GoogleAuthProvider, signInWithPopup } = await import("firebase/auth");
       const auth = getFirebaseAuth();
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
-      await signInWithPopup(auth, provider);
-      return await callBackend("verifyGoogleRecovery", {
-        mobile: normalizedMobile,
-      });
+      let signInRes;
+      try {
+        signInRes = await signInWithPopup(auth, provider);
+      } catch (err) {
+        if (err?.code === "auth/popup-blocked") {
+          sessionStorage.setItem("mta.pending.recovery.mobile", normalizedMobile);
+          await signInWithRedirect(auth, provider);
+          return { ok: true, redirected: true };
+        }
+        throw err;
+      }
+      if (isCloudFunctionsEnabled()) {
+        return await callBackend("verifyGoogleRecovery", {
+          mobile: normalizedMobile,
+        });
+      }
+      const snap = await getDocFromServer(
+        doc(getFirestoreDb(), "users", auth.currentUser.uid),
+      );
+      if (!snap.exists()) {
+        const meta = signInRes?.user?.metadata;
+        if (meta?.creationTime && meta.creationTime === meta.lastSignInTime) {
+          await deleteUser(auth.currentUser).catch(() => {});
+        }
+        await firebaseSignOut(auth);
+        throw Error("This Google account does not match the registered ERP account.");
+      }
+      const userData = snap.data() || {};
+      const userMobile = normalizeStudentMobile(
+        userData.loginMobile || userData.studentId || "",
+      );
+      if (
+        !userData.googleLinked ||
+        userData.status !== "Active" ||
+        userData.accountStatus === "Disabled" ||
+        userMobile !== normalizedMobile
+      ) {
+        await firebaseSignOut(auth);
+        throw Error("This Google account does not match the registered ERP account.");
+      }
+      return { ok: true, verified: true };
     }
 
     const cleanEmail = String(googleEmail || "").trim().toLowerCase();
@@ -546,11 +759,28 @@ export const authService = {
       throw Error("Use at least eight characters.");
     }
     if (isFirebaseConfigured()) {
-      const { signOut } = await import("firebase/auth");
-      await callBackend("resetPasswordAfterGoogleRecovery", {
-        newPassword: cleanPassword,
-      });
-      await signOut(getFirebaseAuth());
+      const auth = getFirebaseAuth();
+      if (isCloudFunctionsEnabled()) {
+        await callBackend("resetPasswordAfterGoogleRecovery", {
+          newPassword: cleanPassword,
+        });
+      } else {
+        if (!auth.currentUser) {
+          throw Error("Google recovery verification is required first.");
+        }
+        await updatePassword(auth.currentUser, cleanPassword);
+        await setDoc(
+          doc(getFirestoreDb(), "users", auth.currentUser.uid),
+          {
+            passwordChangedAt: new Date().toISOString(),
+            mustChangePassword: false,
+            passwordChangeRequired: false,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
+      }
+      await firebaseSignOut(auth);
       return { ok: true };
     }
 
@@ -577,6 +807,145 @@ export const authService = {
     pendingRecovery = null;
     notify();
     return { ok: true };
+  },
+
+  async consumeGoogleRedirectResult(mode = "link") {
+    if (!isFirebaseConfigured()) return null;
+    const auth = getFirebaseAuth();
+    const res = await getRedirectResult(auth);
+    if (!res?.user) return null;
+    if (mode === "link") {
+      if (isCloudFunctionsEnabled()) {
+        const out = await callBackend("completeGoogleAccountLink", {});
+        await hydrateDatabaseFromFirestore();
+        notify();
+        return { ok: true, mode: "link", ...out };
+      }
+      const googleProvider = (res.user.providerData || []).find(
+        (p) => p.providerId === "google.com",
+      );
+      const linkedEmail = String(googleProvider?.email || "").trim().toLowerCase();
+      const linkedUid = String(googleProvider?.uid || "").trim();
+      await setDoc(
+        doc(getFirestoreDb(), "users", res.user.uid),
+        {
+          authUid: res.user.uid,
+          googleLinked: true,
+          googleEmail: linkedEmail,
+          googleProviderUid: linkedUid,
+          recoveryEmail: linkedEmail,
+          googleLinkedAt: new Date().toISOString(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+      await hydrateDatabaseFromFirestore();
+      notify();
+      return { ok: true, mode: "link", googleLinked: true, googleEmail: linkedEmail };
+    }
+    const mobile = sessionStorage.getItem("mta.pending.recovery.mobile") || "";
+    sessionStorage.removeItem("mta.pending.recovery.mobile");
+    if (!mobile) return null;
+    if (isCloudFunctionsEnabled()) {
+      const out = await callBackend("verifyGoogleRecovery", { mobile });
+      return { ok: true, mode: "recovery", mobile, ...out };
+    }
+    const snap = await getDocFromServer(doc(getFirestoreDb(), "users", res.user.uid));
+    if (!snap.exists()) {
+      await firebaseSignOut(auth);
+      throw Error("This Google account does not match the registered ERP account.");
+    }
+    const userData = snap.data() || {};
+    if (
+      !userData.googleLinked ||
+      normalizeStudentMobile(userData.loginMobile || userData.studentId || "") !==
+        normalizeStudentMobile(mobile)
+    ) {
+      await firebaseSignOut(auth);
+      throw Error("This Google account does not match the registered ERP account.");
+    }
+    return { ok: true, mode: "recovery", mobile, verified: true };
+  },
+
+  async bootstrapSuperAdmin({
+    name = "Super Admin",
+    loginId = "admin",
+    mobile = "",
+    password,
+  }) {
+    if (!isFirebaseConfigured()) {
+      throw Error("Firebase configuration is required for cloud setup.");
+    }
+    const cleanPassword = String(password || "");
+    if (cleanPassword.length < 8) {
+      throw Error("Password must be at least 8 characters.");
+    }
+    const cleanLoginId = String(loginId || "admin").trim().toLowerCase();
+    const normalizedMobile = normalizeStudentMobile(mobile);
+    const authEmail = cleanLoginId.includes("@")
+      ? cleanLoginId
+      : `${cleanLoginId}@mta.local`;
+    const auth = getFirebaseAuth();
+    const db = getFirestoreDb();
+    bootstrappingAdmin = true;
+    try {
+      let cred;
+      try {
+        cred = await createUserWithEmailAndPassword(auth, authEmail, cleanPassword);
+        await updateProfile(cred.user, {
+          displayName: String(name || "Super Admin").trim(),
+        });
+      } catch (err) {
+        if (err?.code === "auth/email-already-in-use") {
+          cred = await signInWithEmailAndPassword(auth, authEmail, cleanPassword);
+        } else {
+          throw err;
+        }
+      }
+
+      const base = seed();
+      const nowIso = new Date().toISOString();
+      await setDoc(doc(db, "users", cred.user.uid), {
+        id: cred.user.uid,
+        uid: cred.user.uid,
+        authUid: cred.user.uid,
+        profileId: cred.user.uid,
+        role: "admin",
+        name: String(name || "Super Admin").trim(),
+        loginId: cleanLoginId,
+        loginMobile: isValidStudentMobile(normalizedMobile) ? normalizedMobile : "",
+        authEmail,
+        status: "Active",
+        accountStatus: "Active",
+        googleLinked: false,
+        googleEmail: "",
+        googleProviderUid: "",
+        googleLinkedAt: null,
+        mustChangePassword: false,
+        passwordChangeRequired: false,
+        passwordChangedAt: null,
+        createdAt: nowIso,
+        updatedAt: serverTimestamp(),
+      });
+      await setDoc(doc(db, "workspaces", SCHOOL_WORKSPACE_ID), {
+        schema: 2,
+        cleanSlate: 1,
+        sessionId: base.sessionId,
+        academicSessions: base.academicSessions,
+        sections: base.sections,
+        gradingSchemes: base.gradingSchemes,
+        leaveTypes: base.leaveTypes,
+        staffAttendancePolicy: base.staffAttendancePolicy,
+        settings: base.settings,
+        updatedAt: serverTimestamp(),
+      });
+    } finally {
+      bootstrappingAdmin = false;
+    }
+    window.dispatchEvent(new Event("mta-cloud-reload"));
+    await hydrateDatabaseFromFirestore();
+    notify();
+    return this.getSession();
   },
 };
 export function subscribeSession(fn) {

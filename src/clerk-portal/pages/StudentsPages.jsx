@@ -68,9 +68,7 @@ export function StudentDirectoryPage({ workspace }) {
   const [promoteTargetClass, setPromoteTargetClass] = useState("");
   const [promoteReason, setPromoteReason] = useState("Annual session promotion");
   const [csvText, setCsvText] = useState(
-    "name,classId,guardianName,phone,gender\nAarav Mehta," +
-      (db.classes?.[0]?.id || "class-0") +
-      ",Rajesh Mehta,9810112233,Male",
+    "name,classId,guardianName,phone,gender\n",
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

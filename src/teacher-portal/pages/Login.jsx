@@ -10,6 +10,7 @@ import {
   Building2,
 } from "lucide-react";
 import { authService, homeFor } from "../../shared/services/authService.js";
+import { isFirebaseConfigured } from "../../config/firebase/index.js";
 import { requestStudentPasswordReset } from "../../shared/services/studentAccountService.js";
 import {
   Brand,
@@ -37,7 +38,13 @@ export default function Login({ role = "teacher" }) {
     [recoveryId, setRecoveryId] = useState(""),
     [recoveryBusy, setRecoveryBusy] = useState(false),
     [recoveryMessage, setRecoveryMessage] = useState(""),
-    [recoveryError, setRecoveryError] = useState("");
+    [recoveryError, setRecoveryError] = useState(""),
+    [setupOpen, setSetupOpen] = useState(false),
+    [setupName, setSetupName] = useState("Super Admin"),
+    [setupMobile, setSetupMobile] = useState(""),
+    [setupPassword, setSetupPassword] = useState(""),
+    [setupError, setSetupError] = useState(""),
+    [setupBusy, setSetupBusy] = useState(false);
 
   const isAdmin = role === "admin";
   const isClerk = role === "clerk";
@@ -212,6 +219,20 @@ export default function Login({ role = "teacher" }) {
               {busy ? "Signing in…" : "Sign in"}
             </Button>
           </form>
+          {isAdmin && isFirebaseConfigured() && (
+            <div style={{ marginTop: 14, display: "flex", justifyContent: "center" }}>
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() => {
+                  setSetupError("");
+                  setSetupOpen(true);
+                }}
+              >
+                First-time setup? Initialize Super Admin
+              </button>
+            </div>
+          )}
           {isStudent && (
             <div style={{ marginTop: 14, display: "flex", justifyContent: "center" }}>
               <button
@@ -301,16 +322,9 @@ export default function Login({ role = "teacher" }) {
             <>
               <p>
                 {isAdmin
-                  ? "Use the initial Super Admin credentials to set up school classes, teachers, clerks, and students. Change this password after signing in."
+                  ? "Use the Google-verified Forgot Password flow or contact technical support if you need Super Admin access restored."
                   : "Contact the School Administrator to reset your staff account credentials or issue new login details."}
               </p>
-              {isAdmin && (
-                <div className="callout">
-                  Initial Admin Login ID <b>admin</b>
-                  <br />
-                  Initial password <b>AdminDemo1</b>
-                </div>
-              )}
               <Button onClick={() => setForgot(false)}>Back to sign in</Button>
             </>
           )}
@@ -337,6 +351,70 @@ export default function Login({ role = "teacher" }) {
               Back to Student Login
             </Button>
           </div>
+        </Modal>
+      )}
+      {setupOpen && (
+        <Modal
+          title="Initialize Super Admin"
+          onClose={() => setSetupOpen(false)}
+        >
+          <form
+            style={{ display: "grid", gap: 12 }}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSetupError("");
+              setSetupBusy(true);
+              try {
+                await authService.bootstrapSuperAdmin({
+                  name: setupName,
+                  loginId: "admin",
+                  mobile: setupMobile,
+                  password: setupPassword,
+                });
+                setAuth(true);
+                setSetupOpen(false);
+              } catch (err) {
+                setSetupError(err?.message || "Failed to initialize Super Admin.");
+              } finally {
+                setSetupBusy(false);
+              }
+            }}
+          >
+            <p className="muted">
+              Only available once on an empty Firebase project. Login ID will be{" "}
+              <b>admin</b>. After creation, you will link your Google account
+              for recovery.
+            </p>
+            <Field label="Full Name">
+              <input
+                value={setupName}
+                onChange={(e) => setSetupName(e.target.value)}
+                required
+              />
+            </Field>
+            <Field label="Admin Mobile Number (10 digits, for Google recovery)">
+              <input
+                type="tel"
+                placeholder="10-digit mobile e.g. 9810112233"
+                value={setupMobile}
+                onChange={(e) => setSetupMobile(e.target.value)}
+                required
+              />
+            </Field>
+            <Field label="Super Admin Password (min 8 chars)">
+              <input
+                type="password"
+                minLength={8}
+                value={setupPassword}
+                onChange={(e) => setSetupPassword(e.target.value)}
+                required
+              />
+            </Field>
+            {setupError && <p className="error">{setupError}</p>}
+            <Button type="submit" kind="primary" disabled={setupBusy}>
+              {setupBusy ? "Creating..." : "Create Super Admin"}
+            </Button>
+          </form>
         </Modal>
       )}
     </main>

@@ -1,9 +1,11 @@
 import { callBackend, isFirebaseConfigured } from "../../config/firebase/index.js";
 import { audit, readDatabase, transaction, uid } from "../database/database.js";
-import { requireClerk, verifier } from "./authService.js";
+import { requireClerk, verifier, provisionFirebaseAuthUser } from "./authService.js";
+import { readEnv } from "../utils/env.js";
 import {
   isValidStudentMobile,
   normalizeStudentMobile,
+  studentIdToAuthEmail,
 } from "../utils/studentId.js";
 import { generateTemporaryPassword } from "../utils/passwordPolicy.js";
 import { today } from "../utils/dates.js";
@@ -148,9 +150,9 @@ async function createStudentInternal(db, actor, input) {
   }
 
   const admissionDate = input.admissionDate || today();
-  const authUid = `fb-stu-${uid().slice(0, 12)}`;
+  const authUid = input.authUid || `fb-stu-${uid().slice(0, 12)}`;
   const isInactive = input.accountStatus === "Inactive";
-  const accountStatus = isInactive ? "Disabled" : "Password Setup Pending";
+  const accountStatus = isInactive ? "Disabled" : "Active";
 
   const student = {
     id: `stu-${uid().slice(0, 8)}`,
@@ -205,23 +207,28 @@ async function createStudentInternal(db, actor, input) {
   const loginId = student.studentId || student.admission;
   const salt = uid();
   const tempPw = input.temporaryPassword || generateTemporaryPassword(14);
-  const userId = uid();
+  const userId = input.authUid || uid();
   db.users.push({
     id: userId,
     uid: authUid,
     authUid,
+    authEmail: input.authEmail || "",
     profileId: student.id,
     studentId: student.studentId,
     name: student.name,
     loginId,
+    loginMobile: student.studentId || "",
     role: "student",
     status: isInactive ? "Inactive" : "Active",
     accountStatus,
     permissions: [],
     createdAt: stamp(),
     revision: 1,
-    mustChangePassword: true,
-    passwordChangeRequired: true,
+    mustChangePassword: false,
+    passwordChangeRequired: false,
+    googleLinked: false,
+    googleEmail: "",
+    googleLinkedAt: null,
     passwordChangedAt: null,
     lastLoginAt: null,
     recoveryEmail: student.email || "",
@@ -276,14 +283,44 @@ async function createStudentInternal(db, actor, input) {
 }
 
 export async function createStudentViaClerk(input) {
-  if(isFirebaseConfigured()){
-    requireClerk(readDatabase(),"students.create");
-    const credentials=await callBackend("registerSchoolPerson",{role:"student",input:{...input,idempotencyKey:input.idempotencyKey || crypto.randomUUID()}});
-    return {id:credentials.profileId,name:credentials.studentName,studentId:credentials.studentId,admission:credentials.admission,_credentials:credentials};
+  if (isFirebaseConfigured() && readEnv("VITE_FIREBASE_USE_FUNCTIONS") === "true") {
+    requireClerk(readDatabase(), "students.create");
+    const credentials = await callBackend("registerSchoolPerson", {
+      role: "student",
+      input: { ...input, idempotencyKey: input.idempotencyKey || crypto.randomUUID() },
+    });
+    return {
+      id: credentials.profileId,
+      name: credentials.studentName,
+      studentId: credentials.studentId,
+      admission: credentials.admission,
+      _credentials: credentials,
+    };
+  }
+  const nextInput = { ...input };
+  if (isFirebaseConfigured()) {
+    const preDb = readDatabase();
+    requireClerk(preDb, "students.create");
+    const normalizedMobile = normalizeStudentMobile(
+      nextInput.phone || nextInput.mobile || nextInput.studentId || "",
+    );
+    check(
+      isValidStudentMobile(normalizedMobile),
+      "Enter a valid student mobile number (this is used as their unique Student ID).",
+    );
+    const tempPw = nextInput.temporaryPassword || generateTemporaryPassword(14);
+    const createdAuth = await provisionFirebaseAuthUser({
+      email: studentIdToAuthEmail(normalizedMobile),
+      password: tempPw,
+      displayName: nextInput.name || normalizedMobile,
+    });
+    nextInput.authUid = createdAuth.uid;
+    nextInput.authEmail = createdAuth.email;
+    nextInput.temporaryPassword = tempPw;
   }
   const { student, credentials } = await transaction(async (db) => {
     const actor = requireClerk(db, "students.create");
-    return createStudentInternal(db, actor, input);
+    return createStudentInternal(db, actor, nextInput);
   });
   return { ...student, _credentials: credentials };
 }

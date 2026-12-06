@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { KeyRound, Mail, AlertCircle, CheckCircle2, ArrowLeft } from "lucide-react";
 import { Brand, Panel, ThemeToggle } from "@/shared/components/ui/index.jsx";
@@ -20,15 +20,38 @@ export default function GoogleForgotPasswordPage() {
 
   const strength = evaluatePasswordStrength(newPassword);
 
+  useEffect(() => {
+    let active = true;
+    authService
+      .consumeGoogleRedirectResult("recovery")
+      .then((res) => {
+        if (!active || !res?.ok) return;
+        if (res.mobile) setMobile(res.mobile);
+        setStep("reset");
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err?.message ||
+              "This Google account does not match the registered ERP account.",
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleVerifyGoogle = async (e) => {
     e.preventDefault();
     setError("");
     setBusy(true);
     try {
-      await authService.verifyGoogleForRecovery({
+      const res = await authService.verifyGoogleForRecovery({
         mobile,
         googleEmail: isFirebaseConfigured() ? "" : demoGoogleEmail,
       });
+      if (res?.redirected) return;
       setStep("reset");
     } catch (err) {
       setError(

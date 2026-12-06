@@ -19,15 +19,34 @@ service cloud.firestore {
       return ownClass(h.classId) && h.state == 'Published';
     }
     // studentAuthDirectory, staffLoginDirectory, asset ledger, authRateLimits and provisioning jobs are backend-only.
-    match /users/{id} {
-      allow read: if request.auth != null && request.auth.uid == id || admin();
-      allow update: if admin() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id','uid','authUid','profileId','studentId','loginId','email','salt','verifier','googleLinked','googleEmail','googleProviderUid','googleLinkedAt','role','recoveryVerifiedAt']);
+    function bootstrapping() {
+      return request.auth != null && !exists(/databases/$(database)/documents/workspaces/school-erp-v2);
     }
-    match /teacherAccess/{id} { allow read: if admin() || (teacher() && profile()==id); }
-    match /workspaces/{id} { allow read,write: if admin(); }
+    function ownSecurityUpdate(id) {
+      return request.auth != null
+        && request.auth.uid == id
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['googleLinked','googleEmail','googleProviderUid','recoveryEmail','googleLinkedAt','passwordChangedAt','updatedAt']);
+    }
+    match /users/{id} {
+      allow read: if request.auth != null && (request.auth.uid == id || admin());
+      allow create: if (bootstrapping() && request.auth.uid == id && request.resource.data.role == 'admin')
+        || admin()
+        || (clerk('students.create') && request.resource.data.role == 'student');
+      allow update: if (admin() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id','uid','authUid','profileId','studentId','loginId','email','salt','verifier','role']))
+        || ownSecurityUpdate(id);
+    }
+    match /teacherAccess/{id} {
+      allow read: if admin() || (teacher() && profile()==id);
+      allow write: if admin();
+    }
+    match /workspaces/{id} {
+      allow read: if admin();
+      allow write: if admin() || (id == 'school-erp-v2' && bootstrapping());
+    }
     match /students/{id} {
       allow read: if admin() || (student() && profile()==id) || teaches(resource.data.classId) || clerk('students.view') || clerk('students.create') || clerk('fees.view') || clerk('fees.collect');
-      allow update: if (admin() || clerk('students.edit') || clerk('students.transfer')) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id','authUid','studentId','loginId','email','accountStatus','provisioningStatus','photo','photoId','photoProvider']);
+      allow create: if admin() || clerk('students.create');
+      allow update: if (admin() || clerk('students.edit') || clerk('students.transfer')) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id','authUid','studentId','loginId']);
     }
     match /clerks/{id} { allow read: if admin() || (active() && user().role=='clerk' && profile()==id); }
     match /teachers/{id} { allow read: if admin() || (teacher() && profile()==id) || clerk('teachers.view'); }
