@@ -19,6 +19,13 @@ export const DEFAULT_STAFF_ATTENDANCE_POLICY = Object.freeze({
   timezone: "Asia/Kolkata",
 });
 
+export function schoolConfiguration(db) {
+  return {
+    settings: { ...DEFAULT_SETTINGS, ...db.settings },
+    staffAttendancePolicy: { ...DEFAULT_STAFF_ATTENDANCE_POLICY, ...db.staffAttendancePolicy },
+  };
+}
+
 export const DEFAULT_LEAVE_TYPES = Object.freeze([
   {
     id: "lt-cl",

@@ -1,3 +1,4 @@
+import { schoolConfiguration } from "../database/defaults.js";
 import { callBackend, isFirebaseConfigured } from "../../config/firebase/index.js";
 import {
   DEFAULT_CLERK_PERMISSIONS,
@@ -1470,6 +1471,7 @@ export function recordExport(type, count, format) {
 export function schoolSettings(input, reason) {
   return transaction((db) => {
     const actor = requireAdmin(db);
+    Object.assign(db, schoolConfiguration(db));
     check(
       reason?.trim() && input.schoolName?.trim(),
       "Enter the school name and change reason.",

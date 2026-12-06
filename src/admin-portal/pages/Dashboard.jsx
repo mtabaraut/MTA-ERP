@@ -256,16 +256,15 @@ export default function Dashboard({ db, sessionId }) {
       .filter((e) => relevant(e) && e.date >= date && e.status !== "Archived")
       .sort((a, b) => a.date.localeCompare(b.date));
   const cards = [
-    ["Enrolled students", active.length, "students", GraduationCap, "teal"],
+    ["Enrolled students", active.length, "students", GraduationCap],
     [
       "Teaching staff",
       db.teachers.filter((t) => t.status !== "Archived").length,
       "teachers",
       UsersRound,
-      "blue",
     ],
-    ["Active classes", classes.length, "classes", School, "violet"],
-    ["Awaiting review", pending.length, "approvals", ListChecks, "amber"],
+    ["Active classes", classes.length, "classes", School],
+    ["Awaiting review", pending.length, "approvals", ListChecks],
   ];
   const metrics = [
     ["Clerks", db.clerks.filter((c) => c.status !== "Archived").length],
@@ -347,9 +346,9 @@ export default function Dashboard({ db, sessionId }) {
         <img src="/academy-campus.jpg" alt="Academy campus" />
       </section>
       <div className="admin-stats">
-        {cards.map(([label, value, path, Icon, tone]) => (
+        {cards.map(([label, value, path, Icon]) => (
           <Link to={"/admin/" + path} key={path}>
-            <div className={"glyph " + tone}>
+            <div className="glyph">
               <Icon size={21} />
             </div>
             <ArrowUpRight className="metric-arrow" size={16} />

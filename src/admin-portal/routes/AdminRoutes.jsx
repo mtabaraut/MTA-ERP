@@ -11,7 +11,6 @@ import {
 import {
   Bell,
   ChevronDown,
-  ChevronRight,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -58,10 +57,12 @@ function AdminNav({ compact, setCompact, onGo, logout, page }) {
   const [fold, setFold] = useState({});
   return (
     <div className="admin-nav">
-      <Brand />
-      <div className="admin-role">
-        <ShieldCheck size={14} /> Super Admin portal
-      </div>
+      <header className="admin-brand-panel" aria-label="Mother Teresa Academy">
+        <Brand />
+        <div className="admin-role">
+          <ShieldCheck size={14} aria-hidden="true" /> Super Admin portal
+        </div>
+      </header>
       <nav aria-label="Admin navigation">
         {groups.map(([name, items]) => (
           <section key={name}>
@@ -202,30 +203,33 @@ function AdminWorkspace() {
             <Menu size={21} />
           </button>
           <div className="admin-crumb">
-            Administration <ChevronRight size={13} />
+            <span>Administration</span>
             <b>{labels[page] || "Workspace"}</b>
           </div>
           <div className="admin-tools">
             <IconButton
+              className="iconbtn admin-search"
               label="Search school workspace"
               onClick={() => setOverlay("search")}
             >
-              <Search size={18} />
+              <Search size={18} /><span>Search</span>
             </IconButton>
-            <label className="session-pick">
-              <CalendarDays size={15} />
-              <select
-                aria-label="Academic session"
-                value={sessionId}
-                onChange={(e) => setSelected(e.target.value)}
-              >
-                {db.academicSessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {db.academicSessions.length > 0 && (
+              <label className="session-pick">
+                <CalendarDays size={15} />
+                <select
+                  aria-label="Academic session"
+                  value={sessionId}
+                  onChange={(e) => setSelected(e.target.value)}
+                >
+                  {db.academicSessions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <PortalSwitcher />
             <ThemeToggle />
             <Link
@@ -237,6 +241,7 @@ function AdminWorkspace() {
               {approvals(db).length > 0 && <i />}
             </Link>
             <IconButton
+              className="iconbtn admin-profile"
               label="Admin profile menu"
               onClick={() => setOverlay("account")}
             >

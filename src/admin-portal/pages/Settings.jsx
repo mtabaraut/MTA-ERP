@@ -1,3 +1,4 @@
+import { schoolConfiguration } from "../../shared/database/defaults.js";
 import { useState } from "react";
 import AccountSecuritySection from "@/shared/components/auth/AccountSecuritySection.jsx";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -182,6 +183,7 @@ export function PortalAccess({ db }) {
   );
 }
 export function Settings({ db, account }) {
+  const { settings, staffAttendancePolicy } = schoolConfiguration(db);
   const { notify } = useToast(),
     [error, setError] = useState("");
   return (
@@ -220,13 +222,13 @@ export function Settings({ db, account }) {
                   <input
                     name={k}
                     type={t}
-                    defaultValue={db.settings[k] || db.staffAttendancePolicy[k]}
+                    defaultValue={db.settings?.[k] ?? db.staffAttendancePolicy?.[k] ?? settings[k] ?? staffAttendancePolicy[k] ?? ""}
                     required
                   />
                 </Field>
               ))}
               <Field label="School timezone">
-                <input readOnly value={db.settings.timeZone} />
+                <input readOnly value={settings.timeZone} />
               </Field>
               <Field label="Reason for change">
                 <input name="reason" required />
@@ -239,7 +241,7 @@ export function Settings({ db, account }) {
           )}
         </div>
       </Panel>
-      <AccountSecuritySection />
+      {account && <AccountSecuritySection />}
     </>
   );
 }
