@@ -1,4 +1,6 @@
-import { audit, transaction, uid } from "../database/database.js";
+import { isFirebaseConfigured, callBackend } from "../../config/firebase/index.js";
+import { uploadPrivateAsset } from "./privateAssets.js";
+import { audit, readDatabase, transaction, uid } from "../database/database.js";
 import { requireAdmin, requireClerk, sessionFor } from "./authService.js";
 import { deleteLocalBlob, saveLocalBlob } from "../storage/localBlobStore.js";
 import { isCloudinaryConfigured, uploadToCloudinary } from "../../config/cloudinary/index.js";
@@ -27,6 +29,11 @@ export async function updateOfficialStudentPhoto(
   studentId,
   { blob = null, remove = false, reason = "Updated official student photograph" } = {},
 ) {
+  requirePhotoManager(readDatabase());
+  if(isFirebaseConfigured()){
+    const asset=remove ? null : await uploadPrivateAsset(blob,{kind:"student-photo",recordId:studentId});
+    return callBackend("setStudentPhoto",{studentId,assetId:asset?.id||""});
+  }
   let uploadedUrl = "";
   let newStorageKey = "";
 

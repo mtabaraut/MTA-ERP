@@ -238,9 +238,9 @@ try {
   const isSunday = new Date().getDay() === 0;
   if (!isSunday) {
     await click("Check in");
-    await headingOrText("Demo check-in recorded");
+    await headingOrText("Check-in recorded");
     await click("Check out");
-    await headingOrText("Demo check-out recorded");
+    await headingOrText("Check-out recorded");
   }
   await goto("/teacher/my-attendance/history");
   await heading("Monthly staff attendance log");

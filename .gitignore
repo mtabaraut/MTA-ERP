@@ -3,3 +3,6 @@ dist/
 .env*
 !.env.example
 .DS_Store
+
+*-debug.log
+.firebase/

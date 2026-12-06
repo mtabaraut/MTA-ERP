@@ -1,6 +1,8 @@
+import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions";
+import { readEnv } from "../../shared/utils/env.js";
 import { getApp, getApps, initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { connectAuthEmulator, getAuth } from "firebase/auth";
+import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
 import {
   FIRESTORE_COLLECTIONS,
   REQUIRED_FIREBASE_KEYS,
@@ -12,6 +14,22 @@ import {
 let cachedApp = null;
 let cachedDb = null;
 let cachedAuth = null;
+let functionsInstance;
+function emulate() {
+  if (readEnv("VITE_FIREBASE_EMULATORS") !== "true") return false;
+  if (!import.meta.env?.DEV || !getFirebaseConfig().projectId.startsWith("demo-"))
+    throw Error("Emulators require a development build and a demo project ID.");
+  return true;
+}
+export function callBackend(name, data) {
+  const app = getFirebaseApp();
+  if (!app) throw Error("Firebase configuration is required.");
+  if (!functionsInstance) {
+    functionsInstance = getFunctions(app);
+    if (emulate()) connectFunctionsEmulator(functionsInstance, "127.0.0.1", 5001);
+  }
+  return httpsCallable(functionsInstance, name)(data).then(result => result.data);
+}
 
 /**
  * Returns the shared Firebase app instance when VITE_FIREBASE_* credentials are present.
@@ -33,6 +51,7 @@ export function getFirestoreDb() {
   if (!app) return null;
   if (!cachedDb) {
     cachedDb = getFirestore(app);
+    if (emulate()) connectFirestoreEmulator(cachedDb, "127.0.0.1", 8080);
   }
   return cachedDb;
 }
@@ -45,6 +64,7 @@ export function getFirebaseAuth() {
   if (!app) return null;
   if (!cachedAuth) {
     cachedAuth = getAuth(app);
+    if (emulate()) connectAuthEmulator(cachedAuth, "http://127.0.0.1:9099", {disableWarnings:true});
   }
   return cachedAuth;
 }

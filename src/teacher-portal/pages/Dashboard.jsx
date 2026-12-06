@@ -89,7 +89,7 @@ export function StatCard({ icon: Icon, label, value, to, tone }) {
 export default function Dashboard() {
   const { db, run } = useTeacherPortal(),
     { open } = useOutletContext(),
-    teacher = db.teachers[0],
+    teacher = db.teachers[0] || { name: "Teacher", designation: "Faculty" },
     date = today(),
     hour = Number(schoolTime().slice(0, 2));
   const [showSecondary, setShowSecondary] = useState(true);
@@ -233,11 +233,11 @@ export default function Dashboard() {
     [
       UserCheck,
       myTodayAttendance?.checkInTime && !myTodayAttendance?.checkOutTime
-        ? "Check out (Demo)"
+        ? "Check out"
         : "Check in / My attendance",
       myTodayAttendance?.checkInTime
         ? `Checked in at ${myTodayAttendance.checkInTime}`
-        : "Record today’s demo check-in",
+        : "Record today’s check-in",
       "/teacher/my-attendance",
       "green",
     ],
@@ -312,11 +312,11 @@ export default function Dashboard() {
       <section className="welcome">
         <div className="welcome-copy">
           <span className="hero-label">
-            <i /> ACADEMIC SESSION {db.academicSessions[0].name}
+            <i /> ACADEMIC SESSION {db.academicSessions[0]?.name || "CURRENT"}
           </span>
           <h2>
             Good {hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"},{" "}
-            {teacher.name.split(" ")[0]}.
+            {(teacher.name || "Teacher").split(" ")[0]}.
           </h2>
           <p>Here’s your teaching day at a glance.</p>
           <span className="designation">
@@ -427,14 +427,14 @@ export default function Dashboard() {
               today
             </p>
             <ProgressBar
-              value={Math.round((registered * 100) / db.classes.length)}
+              value={db.classes.length ? Math.round((registered * 100) / db.classes.length) : 0}
             />
           </div>
         </Panel>
 
         {/* 3. Personal attendance */}
         <Panel
-          title="My attendance today (Demo)"
+          title="My attendance today"
           icon={UserCheck}
           action={
             <Link className="text-btn" to="/teacher/my-attendance">
@@ -461,7 +461,7 @@ export default function Dashboard() {
                     setBusyPunch(true);
                     await run(
                       staffAttendanceService.checkIn(""),
-                      "Demo check-in recorded",
+                      "Check-in recorded",
                     );
                     setBusyPunch(false);
                   }}
@@ -478,7 +478,7 @@ export default function Dashboard() {
                       setBusyPunch(true);
                       await run(
                         staffAttendanceService.checkOut(""),
-                        "Demo check-out recorded",
+                        "Check-out recorded",
                       );
                       setBusyPunch(false);
                     }}

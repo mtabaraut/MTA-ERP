@@ -3,7 +3,7 @@ import { Check, Copy, Plus, ChevronLeft } from "lucide-react";
 import { Button, Field, Modal } from "../../shared/components/ui/index.jsx";
 import { today, days } from "../../shared/utils/dates.js";
 import { uploadFiles, uploadImage } from "../../shared/services/fileService.js";
-import { isCloudinaryConfigured } from "../../config/cloudinary/index.js";
+import { isFirebaseConfigured } from "../../config/firebase/index.js";
 import {
   CLERK_PERMISSION_LABELS,
   DEFAULT_CLERK_PERMISSIONS,
@@ -24,9 +24,11 @@ import {
   saveRecord,
   assignMany,
 } from "../../shared/services/adminService.js";
+import { StudentCredentialsSuccessModal } from "../../shared/components/StudentCredentialsSuccessModal.jsx";
 import { useToast } from "../../shared/context/ToastContext.jsx";
 
 export function FieldEditor({ spec, form, set, db, role }) {
+  const [uploadGroup] = useState(() => crypto.randomUUID());
   const { key, label, type, required } = spec,
     val = form[key] ?? "",
     props = {
@@ -313,12 +315,12 @@ export function FieldEditor({ spec, form, set, db, role }) {
             try {
               if (type === "files") {
                 const uploaded = await uploadFiles(files, {
-                  folder: "mta-erp/admin",
+                  folder: "mta-erp/admin", kind:"office", recordId:form.id || uploadGroup,
                 });
                 set(key, uploaded);
-              } else if (isCloudinaryConfigured()) {
+              } else if (isFirebaseConfigured()) {
                 const uploaded = await uploadImage(files[0], {
-                  folder: "mta-erp/profiles",
+                  folder: "mta-erp/profiles",kind:"office",recordId:form.id || uploadGroup,
                 });
                 set(key, uploaded.secureUrl || uploaded.url);
                 notify("Photograph uploaded to Cloudinary");
@@ -360,6 +362,20 @@ export function FieldEditor({ spec, form, set, db, role }) {
         </select>
       ) : type === "textarea" ? (
         <textarea {...props} rows="3" />
+      ) : type === "className" ? (
+        <>
+          <input
+            {...props}
+            type="text"
+            list={`roman-numerals-${key}`}
+            autoComplete="off"
+          />
+          <datalist id={`roman-numerals-${key}`}>
+            {["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII"].map((r) => (
+              <option key={r} value={r} />
+            ))}
+          </datalist>
+        </>
       ) : (
         <input
           type={type}
@@ -389,10 +405,20 @@ function defaults(fields, sessionId) {
   }
   return out;
 }
-export function Credentials({ data, onClose }) {
+export function Credentials({ data, onClose, onViewProfile, onRegisterAnother }) {
   const { notify } = useToast();
+  if (data?.role === "student" && data?.studentId) {
+    return (
+      <StudentCredentialsSuccessModal
+        data={data}
+        onClose={onClose}
+        onViewProfile={onViewProfile}
+        onRegisterAnother={onRegisterAnother}
+      />
+    );
+  }
   return (
-    <Modal title="Demo account credentials" onClose={onClose}>
+    <Modal title="Account credentials" onClose={onClose}>
       <p>Copy these temporary credentials before closing this dialog.</p>
       {[
         ["Login ID", data.loginId],
@@ -419,7 +445,7 @@ export function Credentials({ data, onClose }) {
           </Button>
         </div>
       ))}
-      <p className="muted">{data.role} · Prototype authentication</p>
+      <p className="muted">{data.role} · School account authentication</p>
       <Button kind="primary" onClick={onClose}>
         Done
       </Button>
@@ -433,7 +459,7 @@ export function RecordForm({ page, db, sessionId, row, onClose, onSaved }) {
     ? row
       ? registration[page].filter(
           ([label]) =>
-            !["Demo account", "Academic responsibilities"].includes(label),
+            !["Login account", "Academic responsibilities"].includes(label),
         )
       : registration[page]
     : [[createLabels[page], forms[type]]];
@@ -454,7 +480,10 @@ export function RecordForm({ page, db, sessionId, row, onClose, onSaved }) {
     })),
     [reason, setReason] = useState(""),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [idempotencyKey] = useState(
+      () => `adm-reg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    );
   const confirm = step === steps.length,
     set = (k, v) =>
       setForm((f) => {
@@ -489,7 +518,11 @@ export function RecordForm({ page, db, sessionId, row, onClose, onSaved }) {
       if (person)
         result = row
           ? await editPerson(person, row.id, form, reason)
-          : await registerPerson(person, form);
+          : await registerPerson(person, {
+              ...form,
+              idempotencyKey,
+              requireMobile: person === "student",
+            });
       else if (type === "tasks" && !row) {
         const ids = [
           ...new Set(

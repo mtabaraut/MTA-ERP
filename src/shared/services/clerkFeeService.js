@@ -294,6 +294,19 @@ export async function collectStudentFee(studentId, input) {
     const paymentDate = input.paymentDate || today();
     check(isDate(paymentDate), "Choose a valid payment date.");
     const referenceNumber = String(input.referenceNumber || "").trim();
+    if (input.idempotencyKey) {
+      const existingByKey = (db.feePayments || []).find(
+        (p) => p.idempotencyKey === input.idempotencyKey,
+      );
+      if (existingByKey) {
+        check(existingByKey.studentId === studentId && existingByKey.amountPaise === amountPaise && existingByKey.mode === mode,"Payment details changed. Start a new payment.");
+        return {
+          payment: existingByKey,
+          receipt: db.feeReceipts.find((r) => r.paymentId === existingByKey.id),
+        };
+      }
+    }
+
     if (mode !== "Cash") {
       check(referenceNumber, `Enter a reference / transaction number for ${mode}.`);
       const duplicateRef = (db.feePayments || []).some(
@@ -309,18 +322,6 @@ export async function collectStudentFee(studentId, input) {
         "A matching payment with this transaction reference has already been recorded.",
       );
     }
-    if (input.idempotencyKey) {
-      const existingByKey = (db.feePayments || []).find(
-        (p) => p.idempotencyKey === input.idempotencyKey,
-      );
-      if (existingByKey) {
-        return {
-          payment: existingByKey,
-          receipt: db.feeReceipts.find((r) => r.paymentId === existingByKey.id),
-        };
-      }
-    }
-
     const account = computeStudentFeeAccount(db, studentId, {
       sessionId: input.sessionId || stu.sessionId || db.sessionId,
     });
@@ -331,8 +332,8 @@ export async function collectStudentFee(studentId, input) {
       );
     }
 
-    const paymentId = `fpay-${uid().slice(0, 10)}`;
-    const receiptId = `frec-${uid().slice(0, 10)}`;
+    const paymentId = `fpay-${input.idempotencyKey || uid()}`;
+    const receiptId = `frec-${input.idempotencyKey || uid()}`;
     const receiptNumber = nextSerialReceiptNumber(db, paymentDate);
     const clerkProfile = db.clerks.find((c) => c.id === actor.clerkProfileId);
     const collectorName =

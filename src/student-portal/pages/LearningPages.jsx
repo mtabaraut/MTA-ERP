@@ -243,7 +243,7 @@ export function AssignmentDetailPage({ workspace }) {
     setBusy(true);
     try {
       const uploaded = await uploadFiles(fileList, {
-        folder: "mta-erp/submissions",
+        folder: "mta-erp/submissions",kind:"submission",recordId:hw.id,
       });
       setAttachments((prev) => [...prev, ...uploaded].slice(0, 5));
       notify(`Attached ${uploaded.length} file(s) cleanly`);

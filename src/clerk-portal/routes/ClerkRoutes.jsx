@@ -6,6 +6,7 @@ import { useClerkWorkspace } from "../hooks/useClerkWorkspace.js";
 import { ClerkLayout } from "../layouts/ClerkLayout.jsx";
 import { AccessDenied } from "../pages/AccessDenied.jsx";
 import ClerkDashboard from "../pages/Dashboard.jsx";
+import ClassesAndSectionsPage from "../pages/ClassesAndSectionsPage.jsx";
 import {
   RegisterStudentPage,
   StudentDirectoryPage,
@@ -95,6 +96,7 @@ function ClerkWorkspaceRoutes() {
         <Route path="fees/reports" element={guard(["reports.export", "fees.view"], <DailyCollectionAndReportsPage workspace={workspace} isReportHub />)} />
 
         {/* Academics */}
+        <Route path="classes" element={guard(["classes.create", "sections.create"], <ClassesAndSectionsPage workspace={workspace} />)} />
         <Route path="teachers" element={guard("teachers.view", <TeacherDirectoryPage workspace={workspace} />)} />
         <Route path="timetable" element={guard("timetable.view", <TimetableManagerPage workspace={workspace} />)} />
         <Route path="examinations" element={guard(["examinations.create", "examinations.edit", "examinations.schedule", "examinations.monitor", "marks.view", "results.view"], <ClerkExaminationsPage workspace={workspace} />)} />

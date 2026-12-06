@@ -30,8 +30,8 @@ function inr(amount) {
 }
 
 export function downloadSamplePayslipPdf(payslip) {
-  downloadPdfDocument(`Sample_Payslip_${payslip.monthKey}.pdf`, {
-    watermark: "SAMPLE DEMONSTRATION PAYSLIP — SYNTHETIC DATA",
+  downloadPdfDocument(`Payslip_${payslip.monthKey}.pdf`, {
+    watermark: "MONTHLY PAYSLIP — READ-ONLY",
     title: "Mother Teresa Academy · Monthly Payslip",
     subtitle: `${formatMonthYear(payslip.monthKey)} | Reference ${payslip.referenceNo}`,
     lines: [
@@ -51,7 +51,7 @@ export function downloadSamplePayslipPdf(payslip) {
       "",
       `NET PAYABLE   : INR ${payslip.netSalary} (${payslip.paymentStatus})`,
       "",
-      "Note: Sample demonstration document. Authoritative payroll is processed by Administration.",
+      "Note: Read-only salary statement published by Administration.",
     ],
   });
 }
@@ -91,7 +91,7 @@ export default function SalaryOverview() {
     <>
       <PageHeader
         title="Salary & payslips"
-        subtitle="Read-only personal salary statements and downloadable sample payslips."
+        subtitle="Read-only personal salary statements and downloadable payslips."
       >
         <StatusBadge tone="neutral">
           <LockKeyhole size={12} /> Read-only
@@ -100,8 +100,8 @@ export default function SalaryOverview() {
 
       <div className="callout actions between">
         <span>
-          <LockKeyhole size={16} /> <strong>Demonstration payslips.</strong>{" "}
-          Administration publishes these synthetic salary records to your workspace.
+          <LockKeyhole size={16} /> <strong>Published payslips.</strong>{" "}
+          Administration publishes monthly salary records to your workspace.
         </span>
         {latest && (
           <Link className="text-btn" to={`/teacher/salary/${latest.id}`}>

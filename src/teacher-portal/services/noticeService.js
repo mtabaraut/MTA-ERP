@@ -16,11 +16,11 @@ export function buildDerivedNotifications(db) {
   const derived = [];
 
   const add = (id, type, title, body, link, notifDate = date) => {
-    if (db.teacherId && db.teacherId !== "teacher-meera") id = db.teacherId + "-" + id;
+    if (db.teacherId) id = db.teacherId + "-" + id;
     const prev = existingMap.get(id);
     derived.push({
       id,
-      teacherId: db.teachers[0].id,
+      teacherId: db.teachers[0]?.id || "",
       sessionId: db.sessionId,
       type,
       title,

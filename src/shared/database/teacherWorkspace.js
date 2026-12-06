@@ -395,7 +395,8 @@ export async function changeTeacherWorkspace(mutator) {
           audit(db, actor, "Removed draft", key, r.id, r, null);
       db[key] = [...changed, ...(db[key] || []).filter((r) => !ids.has(r.id))];
     }
-    db.teacherPreferences[id] = after.preferences;
+    if (JSON.stringify(before.preferences) !== JSON.stringify(after.preferences))
+      db.teacherPreferences[id] = after.preferences;
     return project(db, id);
   });
 }

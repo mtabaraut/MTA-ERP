@@ -20,7 +20,8 @@ import {
   Tabs,
   ThemeToggle,
 } from "../../shared/components/ui/index.jsx";
-import { PasswordForm } from "../../shared/components/PasswordForm.jsx";
+import { StudentPasswordForm } from "./ChangePasswordPage.jsx";
+import { updateStudentRecoveryEmail } from "../../shared/services/studentAccountService.js";
 import {
   markAllStudentNotificationsRead,
   markStudentNotificationRead,
@@ -768,14 +769,30 @@ export function NotificationsPage({ workspace }) {
 }
 
 export function StudentSettingsPage({ workspace }) {
-  const { preferences, isPreview } = workspace;
+  const { student, preferences, isPreview } = workspace;
   const { setTheme } = useTheme();
   const { notify } = useToast();
+  const [recoveryEmail, setRecoveryEmail] = useState(student?.recoveryEmail || "");
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
 
   async function togglePref(key) {
     if (isPreview) return;
     await updateStudentPreferences({ [key]: !preferences[key] });
     notify("Preferences saved");
+  }
+
+  async function saveRecovery(e) {
+    e.preventDefault();
+    if (isPreview) return;
+    setRecoveryBusy(true);
+    try {
+      await updateStudentRecoveryEmail(recoveryEmail, Boolean(recoveryEmail.trim()));
+      notify("Check your inbox for the verification link.");
+    } catch (err) {
+      notify(err.message, true);
+    } finally {
+      setRecoveryBusy(false);
+    }
   }
 
   return (
@@ -816,12 +833,43 @@ export function StudentSettingsPage({ workspace }) {
           </div>
         </Panel>
 
-        <Panel title="Security & School Office Help">
-          <div className="padded" style={{ display: "grid", gap: 14 }}>
+        <Panel title="Security, Recovery Email & School Help">
+          <div className="padded" style={{ display: "grid", gap: 16 }}>
             {!isPreview ? (
-              <PasswordForm />
+              <>
+                <StudentPasswordForm studentId={student?.studentId || ""} />
+                <form
+                  onSubmit={saveRecovery}
+                  style={{
+                    borderTop: "1px solid var(--border)",
+                    paddingTop: 12,
+                    display: "grid",
+                    gap: 8,
+                  }}
+                >
+                  <Field label="Verified Parent / Student Recovery Email (optional)">
+                    <input
+                      type="email"
+                      value={recoveryEmail}
+                      onChange={(e) => setRecoveryEmail(e.target.value)}
+                      placeholder="parent@example.com"
+                    />
+                  </Field>
+                  <small className="muted">
+                    Only a verified personal/guardian email is used for Forgot
+                    Password recovery emails.
+                  </small>
+                  <div>
+                    <Button type="submit" disabled={recoveryBusy}>
+                      {recoveryBusy ? "Saving…" : "Save Recovery Email"}
+                    </Button>
+                  </div>
+                </form>
+              </>
             ) : (
-              <p className="muted">Password changes are disabled in Preview Mode.</p>
+              <p className="muted">
+                Password and recovery email changes are disabled in Preview Mode.
+              </p>
             )}
             <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10 }}>
               <strong>Need Help?</strong>

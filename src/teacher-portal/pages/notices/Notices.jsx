@@ -82,7 +82,7 @@ export default function Notices() {
 
   const ackIds = new Set(
     (db.noticeAcknowledgements || [])
-      .filter((a) => a.teacherId === db.teachers[0].id)
+      .filter((a) => a.teacherId === db.teachers[0]?.id)
       .map((a) => a.noticeId),
   );
 

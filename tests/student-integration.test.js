@@ -44,6 +44,7 @@ import {
   generateFeeReceiptPdf,
   generateIdCardsPdf,
 } from "../src/shared/utils/clerkPdfExport.js";
+import { installDemoWorkspace } from "./fixtures/seedDemoWorkspace.js";
 import { dayOffset, today } from "../src/shared/utils/dates.js";
 
 class Storage {
@@ -66,6 +67,7 @@ beforeEach(async () => {
   globalThis.localStorage = new Storage();
   globalThis.sessionStorage = new Storage();
   globalThis.window = { dispatchEvent() {}, addEventListener() {} };
+  installDemoWorkspace();
   readDatabase();
   await admin();
 });
@@ -85,9 +87,12 @@ test("1–2. Student login by admission ID, deactivation block, and Admin/Clerk-
     (s) => s.id === stuCred.profileId,
   );
 
-  // Student signs in using Admission Number directly
-  await authService.login(stuRow.admission, "StuPass123", false);
+  // Student signs in using Student ID or Admission Number; first login redirects to Google setup
+  await authService.login(stuRow.studentId || stuRow.admission, "StuPass123", false);
+  assert.equal(homeFor(authService.getSession()), "/google-setup");
+  await authService.linkGoogleAccount({ googleEmail: "ananya.parent@gmail.com" });
   assert.equal(homeFor(authService.getSession()), "/student");
+  await authService.changePassword("StuPass123", "AnanyaStrong#2026");
 
   // Student CANNOT upload or edit official photograph
   const fakeBlob = new Blob(["img-bytes"], { type: "image/jpeg" });
@@ -103,7 +108,7 @@ test("1–2. Student login by admission ID, deactivation block, and Admin/Clerk-
     reason: "Admission desk photo",
   });
 
-  await authService.login(stuRow.admission, "StuPass123", false);
+  await authService.login(stuRow.studentId, "AnanyaStrong#2026", false);
   const sw = readStudentWorkspace();
   assert.ok(sw.student.photo.startsWith("idb://"));
   assert.ok(sw.student.photoId);
@@ -125,7 +130,7 @@ test("1–2. Student login by admission ID, deactivation block, and Admin/Clerk-
   // Deactivated student cannot sign in
   await admin();
   await manageAccount(stuCred.userId, "status", "Inactive", "Withdrawn");
-  await assert.rejects(authService.login(stuRow.admission, "StuPass123", false));
+  await assert.rejects(authService.login(stuRow.studentId, "AnanyaStrong#2026", false));
 });
 
 test("3–4. Attendance & Timetable cross-portal sync (Draft timetables stay hidden)", async () => {
@@ -235,6 +240,7 @@ test("5–8. Assignment publication isolation, file validation, submission, eval
   });
   if (c1 !== c0) {
     await signIn(otherClassStu);
+    await authService.changePassword("OtherStu1", "OtherStrong#2026");
     assert.ok(!readStudentWorkspace().assignments.some((a) => a.id === hw.id));
     await assert.rejects(
       saveStudentAssignmentSubmission(hw.id, {
@@ -437,6 +443,7 @@ test("9–11. Draft exam/unpublished marks hidden, published results & PDFs, and
   const feeStu = await createStudentViaClerk({
     name: "Fee Sync Student",
     classId: c0,
+    phone: "9810997766",
     temporaryPassword: "FeePass123",
   });
   await collectStudentFee(feeStu.id, {
@@ -445,7 +452,8 @@ test("9–11. Draft exam/unpublished marks hidden, published results & PDFs, and
     referenceNumber: "UPI-STU-001",
   });
 
-  await authService.login(feeStu.admission, "FeePass123", false);
+  await authService.login(feeStu.studentId, "FeePass123", false);
+  await authService.changePassword("FeePass123", "FeeStrongPass#2026");
   const swFee = readStudentWorkspace();
   assert.equal(swFee.feeAccount.netCollectedPaise, 300000);
   const receiptPdf = await generateFeeReceiptPdf({

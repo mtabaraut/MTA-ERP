@@ -802,7 +802,7 @@ export function ClerkSettingsPage() {
     <>
       <PageHeader
         title="Account Preferences & Security"
-        subtitle="Customize theme or change your prototype account password."
+        subtitle="Customize theme or change your account password."
       />
       <div className="clerk-two-col">
         <Panel title="Appearance">
@@ -811,7 +811,7 @@ export function ClerkSettingsPage() {
             <ThemeToggle />
           </div>
         </Panel>
-        <Panel title="Change Demo Password">
+        <Panel title="Change Password">
           <div className="padded">
             <PasswordForm />
           </div>

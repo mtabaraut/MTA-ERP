@@ -322,11 +322,11 @@ export function Results({ db, exam, student }) {
                   approved.length,
                   "Report card PDF",
                 );
-                downloadPdfDocument("demo-report-card.pdf", {
+                downloadPdfDocument("report-card.pdf", {
                   title: "School report card",
                   subtitle:
                     (student?.name || exam?.name) + " · Mother Teresa Academy",
-                  watermark: "Demonstration",
+                  watermark: "OFFICIAL REPORT CARD",
                   lines: approved.flatMap((r) => [
                     r.name,
                     r.exam,

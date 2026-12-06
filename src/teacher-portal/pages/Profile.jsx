@@ -34,10 +34,10 @@ import { teacherService } from "../services/teacherService.js";
 
 export default function Profile() {
   const { db, photo, setPhoto, run, notify } = useTeacherPortal(),
-    t = db.teachers[0],
+    t = db.teachers[0] || { email: "", phone: "", photo: "/crest.svg", name: "Teacher" },
     [edit, setEdit] = useState(false),
-    [email, setEmail] = useState(t.email),
-    [phone, setPhone] = useState(t.phone),
+    [email, setEmail] = useState(t.email || ""),
+    [phone, setPhone] = useState(t.phone || ""),
     [busy, setBusy] = useState(false);
   return (
     <>
@@ -209,7 +209,7 @@ export default function Profile() {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
             />
-            <small>Your demo sign-in ID stays the same.</small>
+            <small>Your school sign-in ID stays the same.</small>
             <Button type="submit" kind="primary" disabled={busy}>
               Save contact details
             </Button>
@@ -223,13 +223,13 @@ export default function Profile() {
 export function Settings() {
   const { db, run, theme, setTheme } = useTeacherPortal(),
     [params, setParams] = useSearchParams();
-  const teacher = db.teachers[0];
+  const teacher = db.teachers[0] || { name: "Teacher", employeeId: "", email: "", phone: "" };
 
   return (
     <>
       <PageHeader
         title="Settings"
-        subtitle="Manage appearance, language architecture, notifications and demo session details."
+        subtitle="Manage appearance, language architecture, notifications and session details."
       />
       <Panel title="Appearance" icon={Sun}>
         <div className="setting-row">
@@ -322,10 +322,10 @@ export function Settings() {
       <Panel title="Account & session" icon={ShieldCheck}>
         <div className="setting-row">
           <div>
-            <h3>Active demo session</h3>
+            <h3>Active session</h3>
             <small>
               Signed in as {teacher.name} ({teacher.employeeId}) · Session{" "}
-              {db.academicSessions[0].name}. Sign-in is simulated locally until
+              {db.academicSessions[0]?.name || "Current"}. Sign-in is stored locally until
               Firebase Auth is connected.
             </small>
           </div>

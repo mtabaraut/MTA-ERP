@@ -1,4 +1,4 @@
-import { dayOffset } from "../../shared/utils/dates.js";
+import { dayOffset } from "../../../src/shared/utils/dates.js";
 
 export function createMockTasks({ sessionId, teacherId, classes, date }) {
   const tasks = [

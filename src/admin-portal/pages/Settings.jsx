@@ -1,4 +1,5 @@
 import { useState } from "react";
+import AccountSecuritySection from "@/shared/components/auth/AccountSecuritySection.jsx";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, ShieldCheck, GraduationCap, FileSpreadsheet } from "lucide-react";
 import { authService } from "../../shared/services/authService.js";
@@ -176,6 +177,7 @@ export function PortalAccess({ db }) {
           <Button type="submit">Preview portal</Button>
         </form>
       </Panel>
+      <AccountSecuritySection />
     </>
   );
 }
@@ -186,7 +188,7 @@ export function Settings({ db, account }) {
     <>
       <PageHeader title={account ? "Account settings" : "School settings"} />
       <Panel
-        title={account ? "Change your demo password" : "School configuration"}
+        title={account ? "Change your password" : "School configuration"}
       >
         <div className="padded">
           {account ? (
@@ -237,6 +239,7 @@ export function Settings({ db, account }) {
           )}
         </div>
       </Panel>
+      <AccountSecuritySection />
     </>
   );
 }

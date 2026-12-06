@@ -206,7 +206,7 @@ export const forms = {
   ],
   classes: [
     session,
-    name,
+    f("name", "Name", "className", true),
     f("sectionId", "Section", "@sections", true),
     f("room", "Classroom"),
     f("capacity", "Section capacity", "number"),
@@ -411,6 +411,21 @@ const account = [
   f("accountStatus", "Account status", ["Active", "Inactive"]),
   f("permissions", "Module permissions", "permissions"),
 ];
+const studentAccount = [
+  f(
+    "temporaryPassword",
+    "Temporary password (auto-generated if blank)",
+    "password",
+  ),
+  f("accountStatus", "Account status", ["Active", "Inactive"]),
+];
+const studentContact = [
+  f("phone", "Student mobile number (unique Student ID)", "tel", true),
+  f("email", "Student account and recovery email", "email", true),
+  f("guardianEmail", "Guardian contact email", "email"),
+  f("address", "Address", "textarea"),
+  f("emergencyContact", "Emergency contact"),
+];
 export const registration = {
   teachers: [
     ["Personal information", [...identity, ...contact]],
@@ -424,7 +439,7 @@ export const registration = {
         f("responsibilities", "Coordinator responsibilities"),
       ],
     ],
-    ["Demo account", account],
+    ["Login account", account],
   ],
   clerks: [
     ["Personal information", [...identity, ...contact]],
@@ -435,7 +450,7 @@ export const registration = {
         f("responsibilities", "Administrative responsibilities", "textarea"),
       ],
     ],
-    ["Demo account", account],
+    ["Login account", account],
   ],
   students: [
     [
@@ -454,7 +469,7 @@ export const registration = {
         f("motherName", "Mother’s name"),
         f("guardianName", "Guardian name"),
         f("relationship", "Relationship"),
-        ...contact,
+        ...studentContact,
       ],
     ],
     [
@@ -475,7 +490,7 @@ export const registration = {
         f("documents", "Document metadata", "files"),
       ],
     ],
-    ["Demo account", account],
+    ["Login account", studentAccount],
   ],
 };
 export const roleFor = {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { authService, homeFor } from "../src/shared/services/authService.js";
 import {
   approvals,
+  createClassOrSectionViaClerk,
   manageAccount,
   readAdminWorkspace,
   registerPerson,
@@ -52,6 +53,7 @@ import {
 import { getParentDirectory } from "../src/teacher-portal/services/communicationService.js";
 import { marksService } from "../src/teacher-portal/services/marksService.js";
 import { DEFAULT_CLERK_PERMISSIONS } from "../src/shared/constants/permissions.js";
+import { installDemoWorkspace } from "./fixtures/seedDemoWorkspace.js";
 import { dayOffset, today } from "../src/shared/utils/dates.js";
 
 class Storage {
@@ -74,6 +76,7 @@ beforeEach(async () => {
   globalThis.localStorage = new Storage();
   globalThis.sessionStorage = new Storage();
   globalThis.window = { dispatchEvent() {}, addEventListener() {} };
+  installDemoWorkspace();
   readDatabase();
   await admin();
 });
@@ -84,7 +87,7 @@ test("1–2. Clerk login, Admin permission grant/revocation, and inactive status
     permissions: ["students.view", "students.create", "fees.view"],
   });
   await signIn(clerk);
-  assert.equal(homeFor(authService.getSession()), "/clerk/dashboard");
+  assert.equal(homeFor(authService.getSession()), "/google-setup");
   const ws = readClerkWorkspace();
   assert.equal(ws.clerkProfile.id, clerk.profileId);
   assert.ok(ws.clerkPermissions.includes("students.create"));
@@ -111,6 +114,43 @@ test("1–2. Clerk login, Admin permission grant/revocation, and inactive status
   await admin();
   await manageAccount(clerk.userId, "status", "Inactive", "On sabbatical");
   await assert.rejects(signIn(clerk));
+});
+
+test("class and section creation require separate admin grants at save time", async () => {
+  const clerk = await registerPerson("clerk", { name: "Academic Office Clerk" });
+  const { sessionId, sections } = readAdminWorkspace();
+  const section = { name: " Cedar ", sessionId };
+  const cls = { name: "Class 12", sectionId: sections[0].id, sessionId };
+  async function grant(permissions) {
+    await admin();
+    await manageAccount(clerk.userId, "permissions", permissions, "Academic office duties");
+    await signIn(clerk);
+  }
+  await signIn(clerk);
+  await assert.rejects(createClassOrSectionViaClerk("classes", cls), /permission/);
+  await assert.rejects(createClassOrSectionViaClerk("sections", section), /permission/);
+
+  await grant(["sections.create"]);
+  cls.sectionId = await createClassOrSectionViaClerk("sections", section);
+  await assert.rejects(createClassOrSectionViaClerk("sections", { name: "cedar" }), /already in use/);
+  await assert.rejects(createClassOrSectionViaClerk("classes", cls), /permission/);
+
+  await grant(["classes.create"]);
+  await assert.rejects(createClassOrSectionViaClerk("sections", { name: "Maple" }), /permission/);
+  await assert.rejects(createClassOrSectionViaClerk("classes", { ...cls, sectionId: "missing" }), /existing/);
+  const classId = await createClassOrSectionViaClerk("classes", cls);
+  await assert.rejects(createClassOrSectionViaClerk("classes", cls), /already exist/);
+  await assert.rejects(createClassOrSectionViaClerk("users", {}), /class or section/);
+
+  await admin();
+  const db = readAdminWorkspace();
+  assert.equal(db.sections.find((s) => s.id === cls.sectionId).name, "Cedar");
+  assert.equal(db.classes.find((c) => c.id === classId).sectionId, cls.sectionId);
+  assert.equal(db.auditLogs.find((a) => a.entityId === classId).actorId, clerk.userId);
+  await authService.openClerk(clerk.profileId, "Preview");
+  await assert.rejects(createClassOrSectionViaClerk("classes", cls), /read-only/);
+  await grant([]);
+  await assert.rejects(createClassOrSectionViaClerk("classes", cls), /permission/);
 });
 
 test("3–4. Student registration, transfer, admission conversion and guardian sync across portals", async () => {

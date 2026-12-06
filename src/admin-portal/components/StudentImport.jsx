@@ -115,7 +115,7 @@ export function StudentImport({ db, onClose }) {
           <Button
             onClick={() =>
               exportToCsv(
-                "temporary-demo-credentials.csv",
+                "temporary-credentials.csv",
                 ["Login ID", "Temporary password"],
                 accounts.map((a) => [a.loginId, a.temporaryPassword]),
               )

@@ -47,7 +47,7 @@ export default function NoticeDetails() {
   }
 
   const ack = (db.noticeAcknowledgements || []).find(
-    (a) => a.noticeId === notice.id && a.teacherId === db.teachers[0].id,
+    (a) => a.noticeId === notice.id && a.teacherId === db.teachers[0]?.id,
   );
 
   return (

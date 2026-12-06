@@ -18,6 +18,7 @@ import {
 import { displayDate } from "../../shared/utils/dates.js";
 import { useToast } from "../../shared/context/ToastContext.jsx";
 import { classLabel } from "../hooks/useClerkWorkspace.js";
+import { StudentCredentialsSuccessModal } from "../../shared/components/StudentCredentialsSuccessModal.jsx";
 
 export default function AdmissionsPage({ workspace }) {
   const { db, sessionId, isPreview } = workspace;
@@ -26,6 +27,7 @@ export default function AdmissionsPage({ workspace }) {
   const [tab, setTab] = useState("Applications");
   const [enqModal, setEnqModal] = useState(false);
   const [appModal, setAppModal] = useState(false);
+  const [convertedCredentials, setConvertedCredentials] = useState(null);
   const [error, setError] = useState("");
   const [enqForm, setEnqForm] = useState({
     applicantName: "",
@@ -74,8 +76,12 @@ export default function AdmissionsPage({ workspace }) {
   async function convert(app) {
     try {
       const stu = await convertApplicationToStudent(app.id);
-      notify(`Enrolled ${stu.name} (${stu.admission})`);
-      navigate(`/clerk/students/${stu.id}`);
+      notify(`Enrolled ${stu.name} (${stu.studentId || stu.admission})`);
+      if (stu._credentials) {
+        setConvertedCredentials(stu._credentials);
+      } else {
+        navigate(`/clerk/students/${stu.id}`);
+      }
     } catch (err) {
       notify(err.message, true);
     }
@@ -332,6 +338,22 @@ export default function AdmissionsPage({ workspace }) {
             </Button>
           </form>
         </Modal>
+      )}
+      {convertedCredentials && (
+        <StudentCredentialsSuccessModal
+          data={convertedCredentials}
+          title="Applicant Enrolled & Student Account Created"
+          onClose={() => {
+            const targetId = convertedCredentials.profileId;
+            setConvertedCredentials(null);
+            navigate(`/clerk/students/${targetId}`);
+          }}
+          onViewProfile={() => {
+            const targetId = convertedCredentials.profileId;
+            setConvertedCredentials(null);
+            navigate(`/clerk/students/${targetId}`);
+          }}
+        />
       )}
     </>
   );

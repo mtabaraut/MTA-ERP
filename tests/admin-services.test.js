@@ -71,12 +71,49 @@ async function classroom() {
   });
   return { teacher, cls, subject, assignment, student };
 }
+test("0. Clean slate starts with Super Admin and structural defaults only", () => {
+  const fresh = readAdminWorkspace();
+  assert.deepEqual(
+    fresh.users.map((u) => [u.id, u.loginId, u.role]),
+    [["super-admin", "admin", "admin"]],
+  );
+  for (const col of [
+    "teachers",
+    "clerks",
+    "students",
+    "classes",
+    "subjects",
+    "teacherAssignments",
+    "attendance",
+    "homework",
+    "tasks",
+    "payrollRecords",
+    "leaveApplications",
+    "conversations",
+    "notices",
+    "examinations",
+    "studentMarks",
+    "feeStructures",
+    "feePayments",
+    "admissionEnquiries",
+    "certificateRecords",
+    "learningResources",
+  ]) {
+    assert.equal(fresh[col].length, 0, `expected ${col} to start empty`);
+  }
+  assert.ok(fresh.academicSessions.length >= 1);
+  assert.ok(fresh.sections.length >= 2);
+  assert.ok(fresh.leaveTypes.length >= 1);
+  assert.ok(fresh.gradingSchemes.length >= 1);
+  assert.ok(fresh.feeCategories.length >= 1);
+  assert.ok(fresh.certificateTemplates.length >= 1);
+});
 test("1. Register and sign in with one-time teacher credentials", async () => {
   const user = await registerPerson("teacher", { name: "Demo Teacher" });
   assert.ok(!localStorage.getItem(STORE_KEY).includes(user.temporaryPassword));
   await signIn(user);
   assert.equal(readTeacherWorkspace().teachers[0].name, "Demo Teacher");
-  assert.equal(homeFor(authService.getSession()), "/teacher/dashboard");
+  assert.equal(homeFor(authService.getSession()), "/google-setup");
 });
 test("2–3. Allocations, attendance choices and one shared student enrolment", async () => {
   const { teacher, cls, subject, student, assignment } = await classroom();
@@ -147,10 +184,15 @@ test("4. Submitted attendance, reasoned correction and historical enrolment", as
     "Late",
   );
   await admin();
+  const transferCls = await saveRecord("classes", {
+    name: "X",
+    sectionId: "section-B",
+    capacity: 30,
+  });
   await editPerson(
     "student",
     student.profileId,
-    { name: "Demo Learner", classId: "class-0" },
+    { name: "Demo Learner", classId: transferCls },
     "Transferred",
   );
   assert.equal(
@@ -269,20 +311,23 @@ test("9. Clerk and student accounts, permissions and role routing", async () => 
     permissions: ["Student registration"],
   });
   await signIn(clerk);
-  assert.equal(homeFor(authService.getSession()), "/clerk/dashboard");
+  assert.equal(homeFor(authService.getSession()), "/google-setup");
   assert.throws(readAdminWorkspace);
   await assert.rejects(registerPerson("teacher", { name: "Unauthorized" }));
   await admin();
   const { student } = await classroom();
   await signIn(student);
-  assert.equal(homeFor(authService.getSession()), "/student");
+  assert.equal(homeFor(authService.getSession()), "/google-setup");
+  await authService.changePassword(student.temporaryPassword, "StudentStrong#2026");
+  assert.equal(homeFor(authService.getSession()), "/google-setup");
   assert.throws(readTeacherWorkspace);
 });
 test("10. Versioned migration preserves existing records and survives repeated reads", async () => {
   const old = seed();
-  old.homework[0].title = "Saved before migration";
+  old.teachers = [{ id: "t-old", name: "Prior Teacher" }];
+  old.homework = [{ id: "hw-old", title: "Saved before migration", teacherId: "t-old" }];
   old.lessonPlans = [
-    { id: "old-plan", title: "Prior plan", teacherId: old.teachers[0].id },
+    { id: "old-plan", title: "Prior plan", teacherId: "t-old" },
   ];
   delete old.tasks;
   localStorage.setItem(STORE_KEY, JSON.stringify(old));
@@ -290,7 +335,7 @@ test("10. Versioned migration preserves existing records and survives repeated r
   assert.equal(db.schema, 2);
   assert.equal(db.homework[0].title, "Saved before migration");
   assert.equal(db.lessonPlans[0].id, "old-plan");
-  assert.ok(db.tasks.length);
+  assert.ok(Array.isArray(db.tasks));
   const serialized = localStorage.getItem(STORE_KEY);
   assert.deepEqual(readDatabase(), db);
   assert.equal(localStorage.getItem(STORE_KEY), serialized);
@@ -454,10 +499,11 @@ test("A session's working week, vacation and holidays affect working-day calcula
   assert.equal(schoolWorkingDay(db, "2030-01-15"), true);
 });
 test("An initial teaching allocation and account are created atomically", async () => {
+  const { cls, subject } = await classroom();
   const input = {
     name: "Demo Initial Teacher",
-    classId: "class-0",
-    subjectId: "math",
+    classId: cls,
+    subjectId: subject,
   };
   const before = readAdminWorkspace();
   await assert.rejects(

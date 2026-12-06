@@ -152,11 +152,10 @@ export default function StaffAttendance() {
 
       <div className="callout actions between">
         <span>
-          <Info size={16} /> <strong>Demo Attendance:</strong> Browser
-          timestamps are saved locally for demonstration and are not
-          authoritative biometric or server timestamps.
+          <Info size={16} /> <strong>Self Check-In Log:</strong> Browser
+          timestamps are saved to your school attendance log.
         </span>
-        <StatusBadge tone="neutral">Demo Mode</StatusBadge>
+        <StatusBadge tone="neutral">Self Service</StatusBadge>
       </div>
 
       <Tabs
@@ -248,7 +247,7 @@ export default function StaffAttendance() {
                       setBusy(true);
                       const ok = await run(
                         staffAttendanceService.checkIn(remarks),
-                        "Demo check-in recorded",
+                        "Check-in recorded",
                       );
                       if (ok) setRemarks("");
                       setBusy(false);
@@ -267,7 +266,7 @@ export default function StaffAttendance() {
                       setBusy(true);
                       const ok = await run(
                         staffAttendanceService.checkOut(remarks),
-                        "Demo check-out recorded",
+                        "Check-out recorded",
                       );
                       if (ok) setRemarks("");
                       setBusy(false);

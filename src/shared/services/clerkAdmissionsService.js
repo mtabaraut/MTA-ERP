@@ -1,5 +1,11 @@
-import { audit, transaction, uid } from "../database/database.js";
+import { callBackend, isFirebaseConfigured } from "../../config/firebase/index.js";
+import { audit, readDatabase, transaction, uid } from "../database/database.js";
 import { requireClerk, verifier } from "./authService.js";
+import {
+  isValidStudentMobile,
+  normalizeStudentMobile,
+} from "../utils/studentId.js";
+import { generateTemporaryPassword } from "../utils/passwordPolicy.js";
 import { today } from "../utils/dates.js";
 
 const stamp = () => new Date().toISOString();
@@ -93,6 +99,26 @@ async function createStudentInternal(db, actor, input) {
   check(name, "Enter the student's full name.");
   check(input.classId, "Choose a class and section.");
 
+  db.idempotencyRequests ??= [];
+  if (input.idempotencyKey) {
+    const existingReq = db.idempotencyRequests.find(
+      (r) => r.key === `clerk_stu_${input.idempotencyKey}`,
+    );
+    if (existingReq) {
+      const existingStu = db.students.find((s) => s.id === existingReq.studentDocId);
+      if (existingStu) {
+        return {
+          student: existingStu,
+          credentials: {
+            ...existingReq.result,
+            temporaryPassword: null,
+            alreadyProvisioned: true,
+          },
+        };
+      }
+    }
+  }
+
   const admission = String(input.admission || "").trim() || nextAdmissionNumber(db);
   check(
     !db.students.some(
@@ -101,11 +127,40 @@ async function createStudentInternal(db, actor, input) {
     "Another student already has this admission number.",
   );
 
+  const rawPhone = String(input.phone || input.mobile || input.studentId || "").trim();
+  const normalizedMobile = normalizeStudentMobile(rawPhone);
+  if (input.requireMobile || rawPhone) {
+    check(
+      isValidStudentMobile(normalizedMobile),
+      "Enter a valid student mobile number (this is used as their unique Student ID).",
+    );
+    check(
+      !db.students.some(
+        (s) => normalizeStudentMobile(s.studentId || s.phone) === normalizedMobile,
+      ) &&
+        !db.users.some(
+          (u) =>
+            u.role === "student" &&
+            normalizeStudentMobile(u.studentId || u.loginId) === normalizedMobile,
+        ),
+      "Another student already uses this mobile number as their Student ID.",
+    );
+  }
+
+  const admissionDate = input.admissionDate || today();
+  const authUid = `fb-stu-${uid().slice(0, 12)}`;
+  const isInactive = input.accountStatus === "Inactive";
+  const accountStatus = isInactive ? "Disabled" : "Password Setup Pending";
+
   const student = {
     id: `stu-${uid().slice(0, 8)}`,
+    studentId: normalizedMobile || "",
+    authUid,
+    provisioningStatus: "Provisioned",
+    accountStatus,
     name,
     admission,
-    admissionDate: input.admissionDate || today(),
+    admissionDate,
     dob: input.dob || "",
     gender: input.gender || "",
     bloodGroup: input.bloodGroup || "",
@@ -114,7 +169,7 @@ async function createStudentInternal(db, actor, input) {
     guardianName:
       String(input.guardianName || input.fatherName || input.motherName || "").trim(),
     relationship: input.relationship || "Guardian",
-    phone: String(input.phone || "").trim(),
+    phone: rawPhone || normalizedMobile || "",
     email: String(input.email || "").trim(),
     address: String(input.address || "").trim(),
     previousSchool: String(input.previousSchool || "").trim(),
@@ -125,6 +180,7 @@ async function createStudentInternal(db, actor, input) {
     photo: input.photo || "/crest.svg",
     status: "Active",
     createdAt: stamp(),
+    createdBy: actor.userId,
     registeredByClerkId: actor.clerkProfileId,
   };
 
@@ -146,40 +202,90 @@ async function createStudentInternal(db, actor, input) {
     });
   }
 
-  // Provision prototype student user record (inactive or active per input, no plaintext saved)
-  const loginId = admission;
-  if (!db.users.some((u) => u.loginId.toLowerCase() === loginId.toLowerCase())) {
-    const salt = uid();
-    const tempPw = input.temporaryPassword || `Mta-${uid().slice(0, 8)}`;
-    db.users.push({
-      id: uid(),
-      profileId: student.id,
-      name: student.name,
-      loginId,
-      role: "student",
-      status: input.accountStatus === "Inactive" ? "Inactive" : "Active",
-      permissions: [],
-      createdAt: stamp(),
-      revision: 1,
-      passwordChangeRequired: true,
-      salt,
-      verifier: await verifier(tempPw, salt),
-    });
-  }
+  const loginId = student.studentId || student.admission;
+  const salt = uid();
+  const tempPw = input.temporaryPassword || generateTemporaryPassword(14);
+  const userId = uid();
+  db.users.push({
+    id: userId,
+    uid: authUid,
+    authUid,
+    profileId: student.id,
+    studentId: student.studentId,
+    name: student.name,
+    loginId,
+    role: "student",
+    status: isInactive ? "Inactive" : "Active",
+    accountStatus,
+    permissions: [],
+    createdAt: stamp(),
+    revision: 1,
+    mustChangePassword: true,
+    passwordChangeRequired: true,
+    passwordChangedAt: null,
+    lastLoginAt: null,
+    recoveryEmail: student.email || "",
+    recoveryEmailVerified: false,
+    salt,
+    verifier: await verifier(tempPw, salt),
+  });
 
   if (input.assignFeeStructure !== false) {
     applyDefaultFeePlanForStudent(db, student);
   }
 
-  audit(db, actor, "Registered student (Clerk)", "students", student.id, null, student);
-  return student;
+  const cls = db.classes.find((c) => c.id === student.classId);
+  const sec = cls ? db.sections.find((s) => s.id === cls.sectionId) : null;
+  const credentials = {
+    profileId: student.id,
+    userId,
+    authUid,
+    studentId: student.studentId,
+    admission: student.admission,
+    loginId,
+    studentName: student.name,
+    className: cls?.name || "—",
+    sectionName: sec?.name || "",
+    photo: student.photo || "",
+    temporaryPassword: tempPw,
+    accountStatus,
+    studentPortalUrl: "/student/login",
+    role: "student",
+  };
+
+  if (input.idempotencyKey) {
+    const safeSnapshot = { ...credentials };
+    delete safeSnapshot.temporaryPassword;
+    db.idempotencyRequests.push({
+      id: uid(),
+      key: `clerk_stu_${input.idempotencyKey}`,
+      studentDocId: student.id,
+      result: safeSnapshot,
+      createdAt: stamp(),
+    });
+  }
+
+  audit(db, actor, "Registered student (Clerk)", "students", student.id, null, {
+    id: student.id,
+    studentId: student.studentId,
+    name: student.name,
+    classId: student.classId,
+    roll: student.roll,
+  });
+  return { student, credentials };
 }
 
 export async function createStudentViaClerk(input) {
-  return transaction(async (db) => {
+  if(isFirebaseConfigured()){
+    requireClerk(readDatabase(),"students.create");
+    const credentials=await callBackend("registerSchoolPerson",{role:"student",input:{...input,idempotencyKey:input.idempotencyKey || crypto.randomUUID()}});
+    return {id:credentials.profileId,name:credentials.studentName,studentId:credentials.studentId,admission:credentials.admission,_credentials:credentials};
+  }
+  const { student, credentials } = await transaction(async (db) => {
     const actor = requireClerk(db, "students.create");
     return createStudentInternal(db, actor, input);
   });
+  return { ...student, _credentials: credentials };
 }
 
 export async function updateStudentViaClerk(studentId, input, reason = "Updated student profile") {
@@ -223,6 +329,35 @@ export async function updateStudentViaClerk(studentId, input, reason = "Updated 
     ];
     for (const k of editable) {
       if (input[k] !== undefined) stu[k] = typeof input[k] === "string" ? input[k].trim() : input[k];
+    }
+    if (input.phone !== undefined && String(input.phone).trim()) {
+      const nextMobile = normalizeStudentMobile(input.phone);
+      check(
+        isValidStudentMobile(nextMobile),
+        "Enter a valid student mobile number (unique Student ID).",
+      );
+      check(
+        !db.students.some(
+          (s) =>
+            s.id !== stu.id &&
+            normalizeStudentMobile(s.studentId || s.phone) === nextMobile,
+        ) &&
+          !db.users.some(
+            (u) =>
+              u.profileId !== stu.id &&
+              u.role === "student" &&
+              normalizeStudentMobile(u.studentId || u.loginId) === nextMobile,
+          ),
+        "Another student already uses this mobile number.",
+      );
+      stu.studentId = nextMobile;
+      const linkedUser = db.users.find(
+        (u) => u.profileId === stu.id && u.role === "student",
+      );
+      if (linkedUser) {
+        linkedUser.studentId = nextMobile;
+        linkedUser.loginId = nextMobile;
+      }
     }
     check(stu.name, "Student name cannot be blank.");
 
@@ -402,7 +537,17 @@ export async function archiveOrWithdrawStudentViaClerk(
     const user = db.users.find((u) => u.profileId === stu.id && u.role === "student");
     if (user && targetStatus !== "Active") {
       user.status = "Inactive";
+      user.accountStatus = "Disabled";
+      stu.accountStatus = "Disabled";
       user.revision += 1;
+    } else if (user && targetStatus === "Active") {
+      user.status = "Active";
+      const nextStatus =
+        user.mustChangePassword || user.passwordChangeRequired
+          ? "Password Setup Pending"
+          : "Active";
+      user.accountStatus = nextStatus;
+      stu.accountStatus = nextStatus;
     }
     audit(db, actor, `Marked student ${targetStatus}`, "students", stu.id, before, stu, reason.trim());
     return stu;
@@ -416,8 +561,8 @@ export async function importStudentsCsvViaClerk(rows) {
     const created = [];
     for (const row of rows) {
       if (!row.name || !row.classId) continue;
-      const stu = await createStudentInternal(db, actor, row);
-      created.push(stu);
+      const { student } = await createStudentInternal(db, actor, row);
+      created.push(student);
     }
     check(created.length > 0, "No valid student rows could be imported.");
     return created;
@@ -544,6 +689,11 @@ export async function saveAdmissionApplication(input, appId = null) {
 }
 
 export async function convertApplicationToStudent(applicationId, overrides = {}) {
+  if(isFirebaseConfigured()){
+    const app=readDatabase().admissionApplications.find(a=>a.id===applicationId);
+    check(app?.status==="Approved","Choose an approved admission.");
+    return createStudentViaClerk({...app,...overrides,applicationId,name:app.applicantName,classId:overrides.classId||app.targetClassId,idempotencyKey:"admission-"+applicationId});
+  }
   return transaction(async (db) => {
     const actor = requireClerk(db, "students.create");
     const app = db.admissionApplications.find((a) => a.id === applicationId);
@@ -554,7 +704,7 @@ export async function convertApplicationToStudent(applicationId, overrides = {})
       "Only Approved admission applications can be enrolled directly.",
     );
     const before = structuredClone(app);
-    const student = await createStudentInternal(db, actor, {
+    const { student, credentials } = await createStudentInternal(db, actor, {
       name: app.applicantName,
       classId: overrides.classId || app.targetClassId,
       dob: app.dob,
@@ -572,6 +722,6 @@ export async function convertApplicationToStudent(applicationId, overrides = {})
     app.status = "Converted";
     app.convertedAt = today();
     audit(db, actor, "Converted application to student", "admissionApplications", app.id, before, app);
-    return student;
+    return { ...student, _credentials: credentials };
   });
 }

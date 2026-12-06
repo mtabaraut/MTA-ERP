@@ -55,6 +55,8 @@ import {
 } from "../components/RecordActions.jsx";
 import { AnalyticsChart } from "./Dashboard.jsx";
 import { StudentImport } from "../components/StudentImport.jsx";
+import { BulkStudentProvisioningModal } from "../../shared/components/BulkStudentProvisioningModal.jsx";
+import { deriveStudentAccountState } from "../../shared/services/studentAccountService.js";
 
 const reportTypes = {
   students: "Student directory",
@@ -78,7 +80,7 @@ const reportTypes = {
 const columns = {
   teachers: ["employeeId", "department", "assignments", "accountStatus"],
   clerks: ["employeeId", "department", "accountStatus"],
-  students: ["admission", "roll", "classId", "status"],
+  students: ["studentId", "admission", "classId", "accountStatus", "status"],
   users: ["role", "profileName", "status"],
   academicSessions: ["startDate", "endDate", "status"],
   classes: ["room", "strength", "capacity", "classTeacher"],
@@ -139,8 +141,13 @@ function cell(db, type, r, k) {
         )
         .join(", ") || "Unassigned"
     );
-  if (k === "accountStatus")
+  if (k === "accountStatus") {
+    if (type === "students") {
+      const user = db.users.find((u) => u.profileId === r.id && u.role === "student");
+      return deriveStudentAccountState(r, user).status;
+    }
     return db.users.find((u) => u.profileId === r.id)?.status || "No account";
+  }
   if (k === "profileName")
     return (
       [...db.teachers, ...db.students, ...db.clerks].find(
@@ -271,7 +278,10 @@ export default function Records({ db, page, sessionId, subpath = "" }) {
             ...cols.map((k) => cell(db, type, r, k)),
             r.reason,
             r.employeeId,
+            r.studentId,
             r.admission,
+            r.guardianName,
+            r.phone,
             r.entityType,
             r.action,
             r.entityId,
@@ -336,14 +346,14 @@ export default function Records({ db, page, sessionId, subpath = "" }) {
         const printWindow = window.open("", "_blank");
         if (!printWindow) throw Error("Allow the print window to open.");
         const doc = printWindow.document;
-        doc.title = "Demonstration report · " + labels[page];
+        doc.title = "School report · " + labels[page];
         const style = doc.createElement("style");
         style.textContent =
           "body{font:12px system-ui;margin:24px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:5px;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}";
         doc.head.append(style);
         const heading = doc.createElement("h1");
         heading.textContent =
-          "Demonstration report · " + (reportTypes[type] || labels[page]);
+          "School report · " + (reportTypes[type] || labels[page]);
         doc.body.append(heading);
         const table = doc.createElement("table");
         const header = table.createTHead().insertRow();
@@ -362,12 +372,12 @@ export default function Records({ db, page, sessionId, subpath = "" }) {
         printWindow.print();
         return;
       }
-      if (kind === "CSV") exportToCsv("demo-" + type + ".csv", headers, rows);
+      if (kind === "CSV") exportToCsv("report-" + type + ".csv", headers, rows);
       else if (kind === "PDF")
-        downloadPdfDocument("demo-" + type + ".pdf", {
+        downloadPdfDocument("report-" + type + ".pdf", {
           title: reportTypes[type] || labels[page],
-          subtitle: "Mother Teresa Academy · Demonstration report",
-          watermark: "DEMO",
+          subtitle: "Mother Teresa Academy · School report",
+          watermark: "MOTHER TERESA ACADEMY",
           lines: rows.flatMap((r) => [
             r[0],
             ...cols.map((k, i) => title(k) + " · " + r[i + 1]),
@@ -413,7 +423,7 @@ export default function Records({ db, page, sessionId, subpath = "" }) {
         title={labels[page]}
         subtitle={
           page === "reports"
-            ? "Demonstration reports from the shared school records."
+            ? "Reports generated from the shared school records."
             : page === "approvals"
               ? "Review staff submissions and send decisions back to their workspace."
               : undefined
@@ -506,7 +516,12 @@ export default function Records({ db, page, sessionId, subpath = "" }) {
             Export
           </Button>
           {page === "students" && (
-            <Button onClick={() => setDialog("import")}>Import CSV</Button>
+            <>
+              <Button onClick={() => setDialog("import")}>Import CSV</Button>
+              <Button onClick={() => setDialog("bulkProvision")}>
+                Provision Accounts
+              </Button>
+            </>
           )}
           {page === "teacher-allocation" && (
             <Button onClick={() => setDialog("batch")}>Bulk assign</Button>
@@ -708,7 +723,7 @@ export default function Records({ db, page, sessionId, subpath = "" }) {
         </Modal>
       )}
       {dialog === "export" && (
-        <Modal title="Export demonstration report" onClose={close}>
+        <Modal title="Export report" onClose={close}>
           <p>
             {filtered.length} matching records · {labels[page]}
           </p>
@@ -770,8 +785,33 @@ export default function Records({ db, page, sessionId, subpath = "" }) {
         <StaffAttendanceForm db={db} onClose={close} />
       )}
       {dialog === "import" && <StudentImport db={db} onClose={close} />}
+      {dialog === "bulkProvision" && (
+        <BulkStudentProvisioningModal db={db} onClose={close} />
+      )}
       {credentials && (
-        <Credentials data={credentials} onClose={() => setCredentials(null)} />
+        <Credentials
+          data={credentials}
+          onClose={() => setCredentials(null)}
+          onViewProfile={
+            credentials.role === "student" && credentials.profileId
+              ? () => {
+                  const target = db.students.find(
+                    (s) => s.id === credentials.profileId,
+                  );
+                  setCredentials(null);
+                  if (target) setPicked(target);
+                }
+              : undefined
+          }
+          onRegisterAnother={
+            credentials.role === "student"
+              ? () => {
+                  setCredentials(null);
+                  go("/admin/students/create");
+                }
+              : undefined
+          }
+        />
       )}
     </>
   );

@@ -1,4 +1,4 @@
-import { dayOffset, weekday } from "../../shared/utils/dates.js";
+import { dayOffset, weekday } from "../../../src/shared/utils/dates.js";
 
 export const DEFAULT_STAFF_ATTENDANCE_POLICY = Object.freeze({
   scheduledStart: "08:00",

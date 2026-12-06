@@ -87,6 +87,11 @@ async function setupMultiClassScenario() {
     capacity: 40,
   });
 
+  const mathSub = await saveRecord("subjects", {
+    name: "Mathematics",
+    code: "MATH-101",
+    classIds: [clsIX, clsX],
+  });
   const englishSub = await saveRecord("subjects", {
     name: "English Core",
     code: "ENG-101",
@@ -101,13 +106,13 @@ async function setupMultiClassScenario() {
   const teacherA = await registerPerson("teacher", {
     name: "Teacher Alpha",
     classId: clsIX,
-    subjectId: "math",
+    subjectId: mathSub,
   });
   // Assign Teacher Alpha to Class X Math as well
   await saveRecord("teacherAssignments", {
     teacherId: teacherA.profileId,
     classId: clsX,
-    subjectId: "math",
+    subjectId: mathSub,
     assignmentType: "Subject Teacher",
   });
 
@@ -148,7 +153,7 @@ async function setupMultiClassScenario() {
     sessionId,
     clsIX,
     clsX,
-    mathSub: "math",
+    mathSub,
     englishSub,
     compSub,
     teacherA,

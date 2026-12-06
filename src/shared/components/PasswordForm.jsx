@@ -15,14 +15,14 @@ export function PasswordForm({ onDone }) {
           await authService.changePassword(f.get("current"), f.get("next"));
           el.reset();
           setError("");
-          notify("Demo password changed");
+          notify("Password changed");
           onDone?.();
         } catch (ex) {
           setError(ex.message);
         }
       }}
     >
-      <Field label="Current demo password">
+      <Field label="Current password">
         <input
           name="current"
           type="password"
@@ -30,7 +30,7 @@ export function PasswordForm({ onDone }) {
           required
         />
       </Field>
-      <Field label="New demo password">
+      <Field label="New password">
         <input
           name="next"
           type="password"
@@ -41,7 +41,7 @@ export function PasswordForm({ onDone }) {
       </Field>
       {error && <p className="error">{error}</p>}
       <Button kind="primary" type="submit">
-        Change demo password
+        Change password
       </Button>
     </form>
   );

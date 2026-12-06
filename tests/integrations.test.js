@@ -21,6 +21,7 @@ import {
   buildWorkspaceDiffOperations,
 } from "../src/teacher-portal/services/firestoreSync.js";
 import { authService } from "../src/shared/services/authService.js";
+import { installDemoWorkspace } from "./fixtures/seedDemoWorkspace.js";
 import { teacherService } from "../src/teacher-portal/services/teacherService.js";
 import { readStore } from "../src/teacher-portal/services/store.js";
 
@@ -54,6 +55,7 @@ beforeEach(async () => {
       configurable: true,
     });
   }
+  installDemoWorkspace();
   await authService.login("MTA-014", "TeacherDemo1", false);
 });
 

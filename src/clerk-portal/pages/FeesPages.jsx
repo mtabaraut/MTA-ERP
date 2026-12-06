@@ -212,6 +212,7 @@ export function CollectFeesPage({ workspace }) {
   const [referenceNumber, setReferenceNumber] = useState("");
   const [remarks, setRemarks] = useState("");
   const [allowAdvance, setAllowAdvance] = useState(false);
+  const [paymentKey, setPaymentKey] = useState(() => crypto.randomUUID());
   const [lastReceipt, setLastReceipt] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -273,6 +274,7 @@ export function CollectFeesPage({ workspace }) {
     try {
       const amountPaise = rupeesToPaise(amountRupees);
       const res = await collectStudentFee(studentId, {
+        idempotencyKey: paymentKey,
         sessionId,
         amountPaise,
         mode,
@@ -283,6 +285,8 @@ export function CollectFeesPage({ workspace }) {
         instalmentIds: selectedInstIds,
       });
       setLastReceipt(res.receipt);
+      setPaymentKey(crypto.randomUUID());
+      setAmountRupees("");
       setReferenceNumber("");
       setRemarks("");
       setSelectedInstIds([]);

@@ -125,3 +125,25 @@ Verify the caller's ID token, account status, school membership and permissions 
 Implement attendance corrections, mark revisions, payroll publication and approval decisions as transactions. Validate the prior workflow state, write server timestamps, preserve the prior values and append a server-owned audit event. Restrict audit alteration using backend IAM and retention policies. Verify upload metadata and document access before issuing short-lived access to sensitive files. Send FCM notifications from the backend after a successful commit.
 
 Define backup retention, export recovery procedures and operator access before importing school records. Schedule Firestore backups and rehearse a restore into an isolated database. Verify profile, enrolment, allocation and approval relationships after recovery. [Firestore backup and restore](https://firebase.google.com/docs/firestore/backups)
+
+---
+
+## 7. Student ID Generation, Account Provisioning & Password Management Backend
+
+The trusted server layer is defined in [`firebase.json`](../firebase.json), [`firestore.rules`](../firestore.rules), and [`functions/index.js`](../functions/index.js):
+
+1. **Cloud Functions (`functions/index.js`):**
+   - `provisionStudentAccount`: Idempotent callable that reserves the student's normalized unique mobile number as `studentId` via `studentAuthDirectory/{mobile}`, creates Firebase Auth accounts with Admin SDK (`createUser`) without replacing the Admin/Clerk browser session, assigns custom claims (`role`, `studentId`, `profileId`, `mustChangePassword`), and links `students/{profileId}` and `users/{uid}`.
+   - `completeFirstLoginPasswordChange`: Clears `mustChangePassword` and updates custom claims & `passwordChangedAt` after Firebase Auth reauthentication and password update.
+   - `adminResetStudentPassword`: Restricted to Super Admin and Clerks explicitly granted `students.resetPassword` (teachers and unauthorised clerks rejected); updates Auth password, calls `revokeRefreshTokens`, enforces `mustChangePassword: true`, and records an audit log without passwords.
+   - `adminManageStudentAccount`: Supports activation, deactivation (`disabled: true` + `revokeRefreshTokens`), forced password change, and session revocation.
+   - `requestStudentPasswordResetEmail`: Anti-enumeration callable that sends resets only when a student has a real `recoveryEmailVerified == true` email (never synthetic internal domains).
+   - `bulkProvisionExistingStudents`: Admin-only migration preserving existing accounts, UIDs, and passwords while provisioning unprovisioned records.
+2. **Firestore Security Rules (`firestore.rules`):**
+   - Enforces `passwordSetupComplete()` so student accounts with `mustChangePassword == true` or `Disabled` status cannot read or mutate protected student records (`students`, `studentMarks`, `attendance`, `feeReceipts`, `assignmentSubmissions`, etc.).
+   - Prevents students from altering their `role`, `studentId`, `authUid`, `accountStatus`, or `mustChangePassword` fields.
+   - Denies public reads/writes on `studentAuthDirectory`, `studentCounters`, `idempotencyRequests`, `authRateLimits`, and `auditLogs`.
+3. **Deployment Steps:**
+   - Install dependencies inside `functions/`: `cd functions && npm install`
+   - Deploy rules and functions: `firebase deploy --only firestore:rules,functions`
+   - Never expose Firebase Admin SDK service-account keys in `.env.local` or `VITE_*` client bundles.

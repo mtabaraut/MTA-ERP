@@ -50,7 +50,7 @@ export const homeworkService = {
       const driveLink = normalizeGoogleDriveLink(input.driveLink);
       const record = {
         ...input,
-        id: old?.id || crypto.randomUUID(),
+        id: old?.id || input.draftId || crypto.randomUUID(),
         title: input.title.trim(),
         driveLink,
         state,

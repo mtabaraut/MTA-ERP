@@ -1,5 +1,5 @@
 import {homeFor} from "../shared/services/authService.js";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import {
   Routes,
   Route,
@@ -20,6 +20,8 @@ const TeacherPortal = lazy(() => import("@/teacher-portal/TeacherPortal.jsx"));
 const StudentPortal = lazy(() => import("@/student-portal/StudentPortal.jsx"));
 const AdminPortal = lazy(() => import("@/admin-portal/AdminPortal.jsx"));
 const ClerkPortal = lazy(() => import("@/clerk-portal/ClerkPortal.jsx"));
+const GoogleAccountSetupPage = lazy(() => import("@/shared/components/auth/GoogleAccountSetupPage.jsx"));
+const GoogleForgotPasswordPage = lazy(() => import("@/shared/components/auth/GoogleForgotPasswordPage.jsx"));
 
 function RootRedirect() {
   const { session } = useAuth();
@@ -61,11 +63,25 @@ function NotFoundPage() {
   );
 }
 
+// Safety net: if a modal's scroll-lock cleanup is ever skipped (e.g. navigation
+// while a modal is open), reset body overflow on every route change so the page
+// can always be scrolled after navigating.
+function ScrollLockReset() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document.body.style.overflow = "";
+  }, [pathname]);
+  return null;
+}
+
 export default function AppRoutes() {
   return (
     <Suspense fallback={<Skeleton />}>
+      <ScrollLockReset />
       <Routes>
         <Route path="/" element={<RootRedirect />} />
+        <Route path="/google-setup" element={<GoogleAccountSetupPage />} />
+        <Route path="/forgot-password" element={<GoogleForgotPasswordPage />} />
         <Route path="/teacher/*" element={<TeacherPortal />} />
         <Route path="/student/*" element={<StudentPortal />} />
         <Route path="/admin/*" element={<AdminPortal />} />

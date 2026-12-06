@@ -356,6 +356,29 @@
   overflow-x: auto;
 }
 
+.clerk-shell .data-table {
+  table-layout: auto;
+}
+.clerk-shell .data-table td,
+.clerk-shell .data-table th {
+  overflow-wrap: normal;
+  word-break: normal;
+  vertical-align: middle;
+}
+.clerk-shell .data-table .badge {
+  white-space: nowrap;
+}
+.clerk-shell .data-table td.nowrap,
+.clerk-shell .data-table th.nowrap {
+  white-space: nowrap;
+}
+.clerk-shell .data-table td.student-cell {
+  min-width: 160px;
+}
+.clerk-shell .data-table td.class-cell {
+  white-space: nowrap;
+}
+
 .clerk-quick-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));

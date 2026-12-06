@@ -58,7 +58,9 @@ async function login(id, pw) {
 try {
   await goto("/admin/dashboard");
   await heading("Welcome back");
-  await button("Open demo dashboard").click();
+  await p.getByLabel("Login ID", { exact: true }).fill("admin");
+  await p.getByPlaceholder("Enter your password").fill("AdminDemo1");
+  await button("Sign in").click();
   await heading("School overview");
   await snap("desktop");
   await p.setViewportSize({ width: 1440, height: 960 });
@@ -84,7 +86,7 @@ try {
   await button("Continue", dlg).click();
   await button("Continue", dlg).click();
   await button("Confirm and create", dlg).click();
-  await heading("Demo account credentials");
+  await heading("Account credentials");
   const loginId = await dlg
       .locator(".credential-line strong")
       .nth(0)
@@ -137,13 +139,16 @@ try {
   await dlg
     .getByLabel("Guardian name", { exact: true })
     .fill("Demo Integration Guardian");
+  await dlg
+    .getByLabel("Student mobile number (unique Student ID)", { exact: true })
+    .fill("9810556677");
   await advance();
   await choose("Class and section", "Class IX Test · A");
   await advance();
   await advance();
   await advance();
   await button("Confirm and create", dlg).click();
-  await heading("Demo account credentials");
+  await heading("Account credentials");
   await button("Done", dlg).click();
   await goto("/admin/tasks/create");
   await choose("Primary teacher", "Demo Integration Teacher");

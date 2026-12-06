@@ -1,9 +1,10 @@
+import { callBackend, isFirebaseConfigured } from "../../config/firebase/index.js";
 import {
   DEFAULT_CLERK_PERMISSIONS,
   teachingPermissions,
 } from "../constants/permissions.js";
 import { audit, readDatabase, transaction, uid } from "../database/database.js";
-import { requireAdmin, verifier } from "./authService.js";
+import { requireAdmin, requireClerk, verifier } from "./authService.js";
 import { ensureExaminationSchema } from "./examinationMigration.js";
 import {
   today,
@@ -14,6 +15,11 @@ import {
   schoolWorkingDay,
 } from "../utils/dates.js";
 import { normalizeGoogleDriveLink } from "../utils/validation.js";
+import {
+  isValidStudentMobile,
+  normalizeStudentMobile,
+} from "../utils/studentId.js";
+import { generateTemporaryPassword } from "../utils/passwordPolicy.js";
 
 export function readAdminWorkspace() {
   const db = readDatabase();
@@ -62,6 +68,12 @@ function profileFields(input) {
     "assignmentId",
     "classTeacher",
     "subjectId",
+    "idempotencyKey",
+    "studentId",
+    "authUid",
+    "admissionYear",
+    "provisioningStatus",
+    "createdBy",
   ])
     delete rest[key];
   return rest;
@@ -105,22 +117,37 @@ function enrol(db, student, input) {
 }
 async function account(db, role, profile, input) {
   const loginId = String(
-    input.loginId || profile.employeeId || profile.admission,
+    input.loginId ||
+      (role === "student" ? profile.studentId : null) ||
+      profile.employeeId ||
+      profile.admission,
   ).trim();
   check(loginId, "Enter a login ID.");
   unique(db.users, "loginId", loginId);
-  const password = input.temporaryPassword || "Mta-" + uid().slice(0, 12);
+  const password =
+    input.temporaryPassword ||
+    (role === "student"
+      ? generateTemporaryPassword(14)
+      : "Mta-" + uid().slice(0, 12));
   check(
     password.length >= 8,
     "Use at least eight characters for the temporary password.",
   );
   const salt = uid(),
+    isInactive = input.accountStatus === "Inactive",
+    accountStatus = isInactive ? "Disabled" : "Active",
     user = {
       id: uid(),
+      uid: profile.authUid || uid(),
+      authUid: profile.authUid || "",
       profileId: profile.id,
+      ...(role === "student" ? { studentId: profile.studentId } : {}),
+      name: profile.name,
       loginId,
+      loginMobile: profile.mobile || profile.phone || loginId,
       role,
-      status: input.accountStatus === "Inactive" ? "Inactive" : "Active",
+      status: isInactive ? "Inactive" : "Active",
+      accountStatus,
       permissions:
         input.permissions !== undefined
           ? input.permissions
@@ -131,13 +158,39 @@ async function account(db, role, profile, input) {
               : [],
       createdAt: stamp(),
       revision: 1,
-      passwordChangeRequired: true,
+      mustChangePassword: false,
+      passwordChangeRequired: false,
+      googleLinked: false,
+      googleEmail: "",
+      googleLinkedAt: null,
+      passwordChangedAt: null,
+      lastLoginAt: null,
+      recoveryEmail: String(input.recoveryEmail || profile.email || "").trim(),
+      recoveryEmailVerified: false,
       salt,
       verifier: await verifier(password, salt),
     };
   db.users.push(user);
+  const cls =
+    role === "student" ? db.classes.find((c) => c.id === profile.classId) : null;
+  const sec = cls
+    ? db.sections.find((s) => s.id === cls.sectionId)
+    : null;
   return {
     loginId,
+    ...(role === "student"
+      ? {
+          studentId: profile.studentId,
+          admission: profile.admission,
+          studentName: profile.name,
+          className: cls?.name || "—",
+          sectionName: sec?.name || "",
+          photo: profile.photo || "",
+          accountStatus,
+          studentPortalUrl: "/student/login",
+          authUid: profile.authUid,
+        }
+      : {}),
     temporaryPassword: password,
     role,
     profileId: profile.id,
@@ -146,9 +199,26 @@ async function account(db, role, profile, input) {
 }
 
 export async function registerPerson(role, input) {
+  if(isFirebaseConfigured()){
+    requireAdmin(readDatabase());
+    return callBackend("registerSchoolPerson",{role,input:{...input,idempotencyKey:input.idempotencyKey || crypto.randomUUID()}});
+  }
   return transaction(async (db) => {
     const actor = requireAdmin(db);
     check(tables[role], "Choose a supported role.");
+    db.idempotencyRequests ??= [];
+    if (role === "student" && input.idempotencyKey) {
+      const existingReq = db.idempotencyRequests.find(
+        (r) => r.key === `reg_stu_${input.idempotencyKey}`,
+      );
+      if (existingReq) {
+        return {
+          ...existingReq.result,
+          temporaryPassword: null,
+          alreadyProvisioned: true,
+        };
+      }
+    }
     const table = tables[role],
       list = db[table],
       name = input.name?.trim();
@@ -164,6 +234,37 @@ export async function registerPerson(role, input) {
       profile.admission = input.admission || serial(list, "admission", "ADM-");
       unique(list, "admission", profile.admission);
       profile.admissionDate = input.admissionDate || today();
+      const rawPhone = String(input.phone || input.mobile || input.studentId || "").trim();
+      const normalizedMobile = normalizeStudentMobile(rawPhone);
+      if (input.requireMobile || rawPhone) {
+        check(
+          isValidStudentMobile(normalizedMobile),
+          "Enter a valid student mobile number (this is used as their unique Student ID).",
+        );
+        check(
+          !list.some(
+            (s) =>
+              normalizeStudentMobile(s.studentId || s.phone) === normalizedMobile,
+          ) &&
+            !db.users.some(
+              (u) =>
+                u.role === "student" &&
+                normalizeStudentMobile(u.studentId || u.loginId) === normalizedMobile,
+            ),
+          "Another student already uses this mobile number as their Student ID.",
+        );
+        profile.phone = rawPhone || normalizedMobile;
+        profile.studentId = normalizedMobile;
+      } else {
+        profile.studentId = "";
+      }
+      profile.authUid = `fb-stu-${uid().slice(0, 12)}`;
+      profile.provisioningStatus = "Provisioned";
+      profile.accountStatus =
+        input.accountStatus === "Inactive"
+          ? "Disabled"
+          : "Password Setup Pending";
+      profile.createdBy = actor.userId;
       enrol(db, profile, input);
       if (input.guardianName || input.phone)
         db.guardianRelationships.push({
@@ -187,6 +288,16 @@ export async function registerPerson(role, input) {
     }
     list.unshift(profile);
     const credentials = await account(db, role, profile, input);
+    if (role === "student" && input.idempotencyKey) {
+      const safeSnapshot = { ...credentials };
+      delete safeSnapshot.temporaryPassword;
+      db.idempotencyRequests.push({
+        id: uid(),
+        key: `reg_stu_${input.idempotencyKey}`,
+        result: safeSnapshot,
+        createdAt: stamp(),
+      });
+    }
     if (role === "teacher" && (input.classId || input.subjectId)) {
       const cls = ref(db, "classes", input.classId);
       const allocation = saveAcademic(
@@ -235,6 +346,36 @@ export function editPerson(role, id, input, reason) {
     check(fields.name?.trim(), "Enter a name.");
     if (role === "student") {
       unique(db.students, "admission", fields.admission || row.admission, id);
+      if (fields.phone !== undefined) {
+        const nextRawPhone = String(fields.phone || "").trim();
+        const nextMobile = normalizeStudentMobile(nextRawPhone);
+        if (nextRawPhone) {
+          check(
+            isValidStudentMobile(nextMobile),
+            "Enter a valid student mobile number (unique Student ID).",
+          );
+          check(
+            !db.students.some(
+              (s) =>
+                s.id !== id &&
+                normalizeStudentMobile(s.studentId || s.phone) === nextMobile,
+            ) &&
+              !db.users.some(
+                (u) =>
+                  u.profileId !== id &&
+                  u.role === "student" &&
+                  normalizeStudentMobile(u.studentId || u.loginId) === nextMobile,
+              ),
+            "Another student already uses this mobile number.",
+          );
+          row.studentId = nextMobile;
+          const u = db.users.find((x) => x.profileId === id && x.role === "student");
+          if (u) {
+            u.studentId = nextMobile;
+            u.loginId = nextMobile;
+          }
+        }
+      }
       enrol(db, row, {
         ...row,
         ...fields,
@@ -299,14 +440,47 @@ export function manageAccount(id, action, value, reason) {
     check(reason?.trim(), "Enter a reason.");
     let credentials;
     if (action === "reset") {
-      const password = value || "Mta-" + uid().slice(0, 12);
+      const password =
+        value ||
+        (u.role === "student"
+          ? generateTemporaryPassword(14)
+          : "Mta-" + uid().slice(0, 12));
       check(password.length >= 8, "Use at least eight characters.");
       u.salt = uid();
       u.verifier = await verifier(password, u.salt);
+      u.mustChangePassword = true;
       u.passwordChangeRequired = true;
+      u.lastResetAt = stamp();
+      if (u.role === "student") {
+        u.accountStatus = "Password Setup Pending";
+        const stu = db.students.find((s) => s.id === u.profileId);
+        if (stu) stu.accountStatus = "Password Setup Pending";
+      }
       u.revision++;
+      const stu =
+        u.role === "student"
+          ? db.students.find((s) => s.id === u.profileId)
+          : null;
+      const cls = stu
+        ? db.classes.find((c) => c.id === stu.classId)
+        : null;
+      const sec = cls
+        ? db.sections.find((s) => s.id === cls.sectionId)
+        : null;
       credentials = {
         loginId: u.loginId,
+        studentId: u.studentId || stu?.studentId,
+        ...(stu
+          ? {
+              admission: stu.admission,
+              studentName: stu.name,
+              className: cls?.name || "—",
+              sectionName: sec?.name || "",
+              photo: stu.photo || "",
+              accountStatus: "Password Setup Pending",
+              studentPortalUrl: "/student/login",
+            }
+          : {}),
         temporaryPassword: password,
         role: u.role,
         profileId: u.profileId,
@@ -317,6 +491,16 @@ export function manageAccount(id, action, value, reason) {
     } else if (action === "status") {
       check(["Active", "Inactive"].includes(value), "Choose a valid status.");
       u.status = value;
+      if (u.role === "student") {
+        u.accountStatus =
+          value === "Inactive"
+            ? "Disabled"
+            : u.mustChangePassword || u.passwordChangeRequired
+              ? "Password Setup Pending"
+              : "Active";
+        const stu = db.students.find((s) => s.id === u.profileId);
+        if (stu) stu.accountStatus = u.accountStatus;
+      }
       u.revision++;
     } else throw Error("Unknown account action.");
     audit(db, actor, "Account " + action, "users", id, before, u, reason);
@@ -687,8 +871,8 @@ function saveAcademic(db, type, input, existing) {
       totalAllowances: allow,
       totalDeductions: deduct,
       netSalary: basic + allow - deduct,
-      referenceNo: "DEMO-" + r.id.slice(0, 8),
-      paymentMode: "Demo ledger",
+      referenceNo: "PAY-" + r.id.slice(0, 8),
+      paymentMode: "School payroll ledger",
       paymentDate: r.paymentDate || today(),
       isSample: true,
     });
@@ -731,6 +915,28 @@ function saveAcademic(db, type, input, existing) {
   if (type === "examinations") ensureExaminationSchema(db);
   return r;
 }
+export function createClassOrSectionViaClerk(type, input) {
+  return transaction((db) => {
+    check(type === "classes" || type === "sections", "Choose a class or section.");
+    const actor = requireClerk(db, type + ".create");
+    const data = { name: String(input.name || "").trim(), sessionId: input.sessionId || db.sessionId };
+    if (type === "classes") {
+      check(ref(db, "sections", input.sectionId).status !== "Archived", "Choose an active section.");
+      const capacity = Number(input.capacity || 0);
+      check(Number.isSafeInteger(capacity) && capacity >= 0, "Enter a non-negative whole number for capacity.");
+      Object.assign(data, {
+        sectionId: input.sectionId,
+        room: String(input.room || "").trim(),
+        capacity,
+        sortOrder: input.sortOrder || "",
+      });
+    }
+    const row = saveAcademic(db, type, data, null);
+    audit(db, actor, "Created record", type, row.id, null, row);
+    return row.id;
+  });
+}
+
 export function saveRecord(type, input, id = null, reason = "") {
   return transaction((db) => {
     const actor = requireAdmin(db);
@@ -778,6 +984,10 @@ export function archiveRecord(type, id, reason) {
     const user = db.users.find((u) => u.profileId === id);
     if (user) {
       user.status = "Inactive";
+      if (user.role === "student") {
+        user.accountStatus = "Disabled";
+        row.accountStatus = "Disabled";
+      }
       user.revision++;
     }
     audit(db, actor, "Archived record", type, id, before, row, reason);

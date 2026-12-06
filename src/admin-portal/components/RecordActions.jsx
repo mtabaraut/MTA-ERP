@@ -37,6 +37,7 @@ import {
 } from "../catalog.js";
 import { formatValue } from "./Forms.jsx";
 import { StudentPhotoManager } from "../../shared/components/StudentPhotoManager.jsx";
+import { StudentAccountManagementPanel } from "../../shared/components/StudentAccountManagementPanel.jsx";
 import { downloadPdfDocument } from "../../shared/utils/exportUtils.js";
 
 const friendly = (s) =>
@@ -50,6 +51,7 @@ const hidden = new Set([
   "revision",
   "academicSessionId",
   "isSimulated",
+  "recoveryEmailVerified",
 ]);
 export function Details({ db, row }) {
   return (
@@ -194,13 +196,14 @@ export function RecordDetail({ db, page, row, onClose, onEdit, onAction }) {
               downloadPdfDocument("student-id.pdf", {
                 title: "Mother Teresa Academy",
                 subtitle: "Student identification",
-                watermark: "DEMO",
+                watermark: "MOTHER TERESA ACADEMY",
                 lines: [
                   row.name,
+                  row.studentId ? `Student ID: ${row.studentId}` : "",
                   row.admission,
                   classLabel(db, row.classId),
                   "Roll " + row.roll,
-                ],
+                ].filter(Boolean),
               });
             }}
           >
@@ -219,12 +222,35 @@ export function RecordDetail({ db, page, row, onClose, onEdit, onAction }) {
         </label>
       )}
       {key === "students" && (!sub || sub === "profile") && (
-        <div style={{ margin: "12px 0" }}>
+        <div style={{ margin: "12px 0", display: "grid", gap: 12 }}>
           <StudentPhotoManager student={row} />
         </div>
       )}
       {!sub || sub === "profile" ? (
-        <Details {...{ db, row }} />
+        <>
+          <Details {...{ db, row }} />
+          {key === "students" && (
+            <div style={{ marginTop: 14 }}>
+              <StudentAccountManagementPanel
+                db={db}
+                student={row}
+                isAdmin
+                canManageAccounts
+                canResetPassword
+                canCreate
+              />
+            </div>
+          )}
+        </>
+      ) : key === "students" && sub === "users" ? (
+        <StudentAccountManagementPanel
+          db={db}
+          student={row}
+          isAdmin
+          canManageAccounts
+          canResetPassword
+          canCreate
+        />
       ) : linked.length ? (
         linked.map((r) => (
           <details className="record-fold" key={r.id}>
@@ -324,7 +350,7 @@ export function ActionDialog({ db, page, row, action, onClose, onSaved }) {
     archive: "Archive record",
     correct: "Correct attendance",
     account: "Manage account",
-    reset: "Reset demo credentials",
+    reset: "Reset account credentials",
     provision: "Create login account",
     publish: "Publish approved results",
     marks: "Correct examination marks",

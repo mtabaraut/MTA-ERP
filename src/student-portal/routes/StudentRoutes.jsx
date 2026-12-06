@@ -6,6 +6,7 @@ import { useStudentWorkspace } from "../hooks/useStudentWorkspace.js";
 import { StudentLayout } from "../layouts/StudentLayout.jsx";
 import StudentDashboard from "../pages/DashboardPage.jsx";
 import ProfilePage from "../pages/ProfilePage.jsx";
+import ChangePasswordPage from "../pages/ChangePasswordPage.jsx";
 import AttendancePage from "../pages/AttendancePage.jsx";
 import {
   MySyllabusPage,
@@ -57,6 +58,7 @@ function StudentWorkspaceRoutes() {
         <Route path="documents" element={<StudentDocumentsPage workspace={workspace} />} />
         <Route path="notifications" element={<NotificationsPage workspace={workspace} />} />
         <Route path="settings" element={<StudentSettingsPage workspace={workspace} />} />
+        <Route path="change-password" element={<ChangePasswordPage mandatory={false} />} />
         <Route path="*" element={<Navigate to="/student/dashboard" replace />} />
       </Routes>
     </StudentLayout>
@@ -81,6 +83,14 @@ export default function StudentRoutes() {
 
   if (!isStudent && !isAdminPreviewStudent) {
     return <Navigate to={homeFor(session)} replace />;
+  }
+
+  // Enforce mandatory password change before any Student Portal screen mounts
+  if (isStudent && !isAdminPreviewStudent && session.mustChangePassword) {
+    if (loc.pathname !== "/student/change-password") {
+      return <Navigate to="/student/change-password" replace />;
+    }
+    return <ChangePasswordPage mandatory />;
   }
 
   if (loc.pathname === "/student/login") {

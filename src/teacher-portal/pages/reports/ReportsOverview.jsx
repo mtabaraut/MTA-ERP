@@ -66,10 +66,11 @@ export default function ReportsOverview() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
 
-  const teacher = db.teachers[0];
+  const teacher = db.teachers[0] || { name: "Teacher", employeeId: "" };
   const sessionName =
     db.academicSessions.find((s) => s.id === sessionId)?.name ||
-    db.academicSessions[0].name;
+    db.academicSessions[0]?.name ||
+    "";
 
   const report = useMemo(
     () =>
@@ -140,7 +141,7 @@ export default function ReportsOverview() {
   function handlePdfExport() {
     const ov = report.overview;
     downloadPdfDocument(`Teacher_Report_${activeTab}_${sessionName}.pdf`, {
-      watermark: "DEMONSTRATION REPORT — SYNTHETIC WORKSPACE DATA",
+      watermark: "SCHOOL WORKSPACE REPORT",
       title: `Mother Teresa Academy · Teacher ${activeTab.toUpperCase()} Report`,
       subtitle: `Teacher: ${teacher.name} (${teacher.employeeId}) | Session ${sessionName} | Generated ${today()}`,
       lines: [
@@ -161,7 +162,7 @@ export default function ReportsOverview() {
         ),
       ],
     });
-    notify("PDF demonstration report downloaded");
+    notify("PDF report downloaded");
   }
 
   const ov = report.overview;
@@ -204,8 +205,8 @@ export default function ReportsOverview() {
 
       <div className="callout actions between">
         <span>
-          <LockKeyhole size={16} /> <strong>Demonstration Report:</strong>{" "}
-          Metrics are computed from current local records for reflection and
+          <LockKeyhole size={16} /> <strong>Workspace Report:</strong>{" "}
+          Metrics are computed from current records for reflection and
           reporting—not punitive teacher ranking.
         </span>
         <StatusBadge tone="neutral">Session {sessionName}</StatusBadge>
@@ -219,7 +220,7 @@ export default function ReportsOverview() {
           </strong>
           <small>
             Session {sessionName} · Generated {displayDate(today())} ·
-            Demonstration Report
+            Workspace Report
           </small>
         </div>
       </div>

@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "node --test tests/services.test.js tests/admin-services.test.js tests/integrations.test.js tests/examination-integration.test.js tests/clerk-integration.test.js tests/student-integration.test.js",
+    "test": "node --test tests/services.test.js tests/admin-services.test.js tests/integrations.test.js tests/examination-integration.test.js tests/clerk-integration.test.js tests/student-integration.test.js tests/student-account-lifecycle.test.js",
     "test:browser": "node tests/browser.mjs",
     "test:admin-browser": "node tests/admin-browser.mjs",
     "test:exam-browser": "node tests/exam-browser.mjs",

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { FileEdit } from "lucide-react";
+import { Link } from "react-router-dom";
+import { FileEdit, KeyRound } from "lucide-react";
 import {
   Button,
   Field,
@@ -60,16 +61,21 @@ export default function ProfilePage({ workspace }) {
         subtitle="Official school profile records managed by the administrative office."
         action={
           !isPreview && (
-            <Button
-              kind="primary"
-              icon={FileEdit}
-              onClick={() => {
-                setError("");
-                setReqOpen(true);
-              }}
-            >
-              Request Profile Correction
-            </Button>
+            <div className="actions">
+              <Link to="/student/change-password">
+                <Button icon={KeyRound}>Change Password</Button>
+              </Link>
+              <Button
+                kind="primary"
+                icon={FileEdit}
+                onClick={() => {
+                  setError("");
+                  setReqOpen(true);
+                }}
+              >
+                Request Profile Correction
+              </Button>
+            </div>
           )
         }
       />
@@ -95,6 +101,7 @@ export default function ProfilePage({ workspace }) {
             <div>
               <h2 style={{ margin: 0 }}>{student.name}</h2>
               <div className="muted" style={{ fontSize: 13 }}>
+                Student ID (Mobile): <strong>{student.studentId || student.phone || "Pending"}</strong> ·
                 Admission: <strong>{student.admission}</strong> · Roll{" "}
                 {student.roll || "—"}
               </div>
@@ -123,6 +130,7 @@ export default function ProfilePage({ workspace }) {
           <div className="padded">
             <dl className="admin-details">
               <div><dt>Full Name</dt><dd>{student.name}</dd></div>
+              <div><dt>Student ID (Mobile No.)</dt><dd style={{ fontFamily: "monospace", fontWeight: 700 }}>{student.studentId || student.phone || "—"}</dd></div>
               <div><dt>Admission Number</dt><dd>{student.admission}</dd></div>
               <div><dt>Admission Date</dt><dd>{student.admissionDate ? displayDate(student.admissionDate) : "—"}</dd></div>
               <div><dt>Date of Birth</dt><dd>{student.dob ? displayDate(student.dob) : "—"}</dd></div>

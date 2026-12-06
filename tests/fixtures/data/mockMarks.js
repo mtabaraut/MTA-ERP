@@ -1,4 +1,4 @@
-import { dayOffset } from "../../shared/utils/dates.js";
+import { dayOffset } from "../../../src/shared/utils/dates.js";
 
 function deterministicScore(seedNum, maxMarks, studentIdx) {
   // Create varied distribution including high achievers, middle band, and a couple low/support cases

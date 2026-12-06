@@ -1,4 +1,4 @@
-import { addMonths, monthKey, today } from "../../shared/utils/dates.js";
+import { addMonths, monthKey, today } from "../../../src/shared/utils/dates.js";
 
 /**
  * Builds the initial synthetic payslips for the existing demo teacher.

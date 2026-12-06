@@ -5,11 +5,12 @@ import {
   EyeOff,
   Mail,
   LockKeyhole,
-  MonitorPlay,
   MapPin,
   BookOpen,
+  Building2,
 } from "lucide-react";
 import { authService, homeFor } from "../../shared/services/authService.js";
+import { requestStudentPasswordReset } from "../../shared/services/studentAccountService.js";
 import {
   Brand,
   ThemeToggle,
@@ -20,11 +21,6 @@ import {
 } from "../../shared/components/ui/index.jsx";
 import { ASSETS } from "../../assets/index.js";
 import { PortalSwitcher } from "../../shared/components/PortalSwitcher.jsx";
-import {
-  DEMO_CLERK_IDENTITY,
-  DEMO_STUDENT_IDENTITY,
-} from "../../shared/constants/demoAuth.js";
-import { demoIdentity } from "../data/seed.js";
 import { useAuth } from "../../shared/context/AuthContext.jsx";
 
 export default function Login({ role = "teacher" }) {
@@ -36,7 +32,12 @@ export default function Login({ role = "teacher" }) {
     [remember, setRemember] = useState(true),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [forgot, setForgot] = useState(false);
+    [forgot, setForgot] = useState(false),
+    [officeOpen, setOfficeOpen] = useState(false),
+    [recoveryId, setRecoveryId] = useState(""),
+    [recoveryBusy, setRecoveryBusy] = useState(false),
+    [recoveryMessage, setRecoveryMessage] = useState(""),
+    [recoveryError, setRecoveryError] = useState("");
 
   const isAdmin = role === "admin";
   const isClerk = role === "clerk";
@@ -53,24 +54,11 @@ export default function Login({ role = "teacher" }) {
       />
     );
 
-  async function login(demo) {
+  async function login() {
     setBusy(true);
     setError("");
     try {
-      const demoArg =
-        demo && !isAdmin
-          ? isClerk
-            ? "clerk"
-            : isStudent
-              ? "student"
-              : true
-          : false;
-      await authService.login(
-        demo && isAdmin ? "admin" : id,
-        demo && isAdmin ? "AdminDemo1" : pw,
-        remember,
-        demoArg,
-      );
+      await authService.login(id, pw, remember);
       setAuth(true);
     } catch (e) {
       setError(e.message);
@@ -139,20 +127,20 @@ export default function Login({ role = "teacher" }) {
           <span className="login-icon">
             <BookOpen size={24} />
           </span>
-          <h2>Welcome back</h2>
+          <h2>{isStudent ? "Student Portal" : "Welcome back"}</h2>
           <p>
             {isAdmin
               ? "Sign in to your Super Admin workspace."
               : isClerk
                 ? "Sign in with your Clerk Office login ID or employee ID."
                 : isStudent
-                  ? "Sign in with your Admission Number or student login ID."
-                  : "Sign in with your school demo account."}
+                  ? "Mother Teresa Academy · Sign in using your registered mobile number and password."
+                  : "Sign in with your email address or employee ID."}
           </p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              login(false);
+              login();
             }}
           >
             <Field
@@ -160,7 +148,7 @@ export default function Login({ role = "teacher" }) {
                 isAdmin
                   ? "Login ID"
                   : isStudent
-                    ? "Admission number or login ID"
+                    ? "Mobile number"
                     : "Email or employee ID"
               }
             >
@@ -169,11 +157,12 @@ export default function Login({ role = "teacher" }) {
                 <input
                   required
                   autoComplete="username"
+                  inputMode={isStudent ? "tel" : undefined}
                   value={id}
                   onChange={(e) => setId(e.target.value)}
                   placeholder={
                     isStudent
-                      ? "Enter admission number or login ID"
+                      ? "e.g. 9810112233"
                       : "Enter your email or employee ID"
                   }
                 />
@@ -207,13 +196,12 @@ export default function Login({ role = "teacher" }) {
                 />
                 Remember me
               </label>
-              <button
-                type="button"
+              <a
+                href="/forgot-password"
                 className="text-btn"
-                onClick={() => setForgot(true)}
               >
                 Forgot password?
-              </button>
+              </a>
             </div>
             {error && (
               <p className="error" role="alert">
@@ -224,22 +212,18 @@ export default function Login({ role = "teacher" }) {
               {busy ? "Signing in…" : "Sign in"}
             </Button>
           </form>
-          <div className="divider-label">
-            <i />
-            or explore the demo
-            <i />
-          </div>
-          <Button
-            kind="full"
-            icon={MonitorPlay}
-            disabled={busy}
-            onClick={() => login(true)}
-          >
-            Open demo dashboard
-          </Button>
-          <small className="demo-note">
-            Prototype authentication · Synthetic records saved in this browser.
-          </small>
+          {isStudent && (
+            <div style={{ marginTop: 14, display: "flex", justifyContent: "center" }}>
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() => setOfficeOpen(true)}
+              >
+                <Building2 size={15} style={{ display: "inline", marginRight: 6 }} />
+                Contact School Office
+              </button>
+            </div>
+          )}
         </div>
         <div className="login-footer">
           Mother Teresa Academy{" "}
@@ -255,36 +239,104 @@ export default function Login({ role = "teacher" }) {
         </div>
       </section>
       {forgot && (
-        <Modal title="Password recovery" onClose={() => setForgot(false)}>
-          <p>
-            {isStudent
-              ? "Contact the school office or class teacher to reset your prototype student credentials. Public self-registration is disabled."
-              : "School password recovery will be available after Firebase Authentication is connected."}
-          </p>
-          <div className="callout">
-            Demo login ID{" "}
-            <b>
-              {isAdmin
-                ? "admin"
-                : isClerk
-                  ? DEMO_CLERK_IDENTITY.loginId
-                  : isStudent
-                    ? DEMO_STUDENT_IDENTITY.loginId
-                    : demoIdentity.employeeId}
-            </b>
-            <br />
-            Demo password{" "}
-            <b>
-              {isAdmin
-                ? "AdminDemo1"
-                : isClerk
-                  ? DEMO_CLERK_IDENTITY.password
-                  : isStudent
-                    ? DEMO_STUDENT_IDENTITY.password
-                    : demoIdentity.password}
-            </b>
+        <Modal
+          title="Password recovery"
+          onClose={() => {
+            setForgot(false);
+            setRecoveryMessage("");
+            setRecoveryError("");
+          }}
+        >
+          {isStudent ? (
+            <div style={{ display: "grid", gap: 12 }}>
+              <p>
+                Enter your registered mobile number to check for a verified recovery
+                email, or visit the Mother Teresa Academy School Office with your
+                parent or guardian for an identity-verified password reset.
+              </p>
+              <form
+                style={{ display: "grid", gap: 10 }}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setRecoveryBusy(true);
+                  setRecoveryError("");
+                  setRecoveryMessage("");
+                  try {
+                    const res = await requestStudentPasswordReset(recoveryId);
+                    setRecoveryMessage(res.message);
+                  } catch (err) {
+                    setRecoveryError(err.message);
+                  } finally {
+                    setRecoveryBusy(false);
+                  }
+                }}
+              >
+                <Field label="Registered Mobile Number">
+                  <input
+                    required
+                    type="tel"
+                    inputMode="tel"
+                    value={recoveryId}
+                    onChange={(e) => setRecoveryId(e.target.value)}
+                    placeholder="e.g. 9810112233"
+                  />
+                </Field>
+                {recoveryError && (
+                  <p className="error" role="alert">
+                    {recoveryError}
+                  </p>
+                )}
+                {recoveryMessage && (
+                  <div className="callout">{recoveryMessage}</div>
+                )}
+                <div className="actions between">
+                  <Button type="submit" kind="primary" disabled={recoveryBusy}>
+                    {recoveryBusy ? "Checking…" : "Send Recovery Instructions"}
+                  </Button>
+                  <Button onClick={() => setForgot(false)}>Back to sign in</Button>
+                </div>
+              </form>
+            </div>
+          ) : (
+            <>
+              <p>
+                {isAdmin
+                  ? "Use the initial Super Admin credentials to set up school classes, teachers, clerks, and students. Change this password after signing in."
+                  : "Contact the School Administrator to reset your staff account credentials or issue new login details."}
+              </p>
+              {isAdmin && (
+                <div className="callout">
+                  Initial Admin Login ID <b>admin</b>
+                  <br />
+                  Initial password <b>AdminDemo1</b>
+                </div>
+              )}
+              <Button onClick={() => setForgot(false)}>Back to sign in</Button>
+            </>
+          )}
+        </Modal>
+      )}
+      {officeOpen && (
+        <Modal
+          title="Contact School Office"
+          onClose={() => setOfficeOpen(false)}
+        >
+          <div style={{ display: "grid", gap: 10 }}>
+            <p>
+              Mother Teresa Academy Student Portal accounts are provisioned by the
+              Administrative Office during admission.
+            </p>
+            <div className="callout">
+              <strong>School-Assisted Password Reset:</strong> If you forgot your
+              password or do not have a verified recovery email, please visit the
+              School Office with your parent/guardian and School ID Card. Only
+              Super Admin or authorised Office Clerks can issue new temporary
+              login credentials after verifying your identity.
+            </div>
+            <Button kind="primary" onClick={() => setOfficeOpen(false)}>
+              Back to Student Login
+            </Button>
           </div>
-          <Button onClick={() => setForgot(false)}>Back to sign in</Button>
         </Modal>
       )}
     </main>

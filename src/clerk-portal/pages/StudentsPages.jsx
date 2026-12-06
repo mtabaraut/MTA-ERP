@@ -27,6 +27,13 @@ import {
   Tabs,
 } from "../../shared/components/ui/index.jsx";
 import { StudentPhotoManager } from "../../shared/components/StudentPhotoManager.jsx";
+import { StudentCredentialsSuccessModal } from "../../shared/components/StudentCredentialsSuccessModal.jsx";
+import { StudentAccountManagementPanel } from "../../shared/components/StudentAccountManagementPanel.jsx";
+import { deriveStudentAccountState } from "../../shared/services/studentAccountService.js";
+import {
+  isValidStudentMobile,
+  normalizeStudentMobile,
+} from "../../shared/utils/studentId.js";
 import {
   archiveOrWithdrawStudentViaClerk,
   createStudentViaClerk,
@@ -52,6 +59,7 @@ export function StudentDirectoryPage({ workspace }) {
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("Active");
+  const [accountStatusFilter, setAccountStatusFilter] = useState("");
   const [feeFilter, setFeeFilter] = useState("");
   const [page, setPage] = useState(0);
   const [selectedIds, setSelectedIds] = useState([]);
@@ -76,17 +84,24 @@ export function StudentDirectoryPage({ workspace }) {
         const feeAccount = canSeeFees
           ? computeStudentFeeAccount(db, s.id, { sessionId })
           : null;
+        const user = (db.users || []).find(
+          (u) => u.profileId === s.id && u.role === "student",
+        );
+        const accountState = deriveStudentAccountState(s, user);
         return {
           student: s,
           className: classLabel(db, s.classId),
           feeAccount,
+          accountState,
         };
       })
-      .filter(({ student, feeAccount }) => {
+      .filter(({ student, feeAccount, accountState }) => {
         if (sessionId && student.sessionId && student.sessionId !== sessionId)
           return false;
         if (classFilter && student.classId !== classFilter) return false;
         if (statusFilter && student.status !== statusFilter) return false;
+        if (accountStatusFilter && accountState.status !== accountStatusFilter)
+          return false;
         if (
           feeFilter &&
           feeAccount &&
@@ -96,6 +111,7 @@ export function StudentDirectoryPage({ workspace }) {
         if (q) {
           const hay = [
             student.name,
+            student.studentId,
             student.admission,
             student.phone,
             student.guardianName,
@@ -107,7 +123,7 @@ export function StudentDirectoryPage({ workspace }) {
         }
         return true;
       });
-  }, [db, sessionId, classFilter, statusFilter, feeFilter, search, canSeeFees]);
+  }, [db, sessionId, classFilter, statusFilter, accountStatusFilter, feeFilter, search, canSeeFees]);
 
   const pageSize = 15;
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
@@ -173,14 +189,16 @@ export function StudentDirectoryPage({ workspace }) {
   function exportDirectory() {
     exportToCsv(
       "students-directory",
-      ["Admission No", "Name", "Class", "Roll", "Guardian", "Phone", "Status"],
-      rows.map(({ student, className }) => [
+      ["Student ID", "Admission No", "Name", "Class", "Roll", "Guardian", "Phone", "Account Status", "Status"],
+      rows.map(({ student, className, accountState }) => [
+        student.studentId || "",
         student.admission || "",
         student.name,
         className,
         student.roll || "",
         student.guardianName || student.fatherName || "",
         student.phone || "",
+        accountState.status,
         student.status,
       ]),
     );
@@ -224,7 +242,7 @@ export function StudentDirectoryPage({ workspace }) {
                 setSearch(v);
                 setPage(0);
               }}
-              placeholder="Name, admission no, guardian or phone"
+              placeholder="Name, Student ID, admission no, guardian or phone"
             />
             <select
               aria-label="Filter by class"
@@ -242,6 +260,21 @@ export function StudentDirectoryPage({ workspace }) {
                     {classLabel(db, c.id)}
                   </option>
                 ))}
+            </select>
+            <select
+              aria-label="Filter by account status"
+              value={accountStatusFilter}
+              onChange={(e) => {
+                setAccountStatusFilter(e.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="">All account statuses</option>
+              <option value="Active">Active</option>
+              <option value="Password Setup Pending">Password Setup Pending</option>
+              <option value="Account Not Created">Account Not Created</option>
+              <option value="Provisioning Failed">Provisioning Failed</option>
+              <option value="Disabled">Disabled</option>
             </select>
             <select
               aria-label="Filter by status"
@@ -297,21 +330,23 @@ export function StudentDirectoryPage({ workspace }) {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      {can("students.promote") && <th></th>}
+                      {can("students.promote") && <th className="nowrap"></th>}
                       <th>Student</th>
-                      <th>Adm No.</th>
-                      <th>Class</th>
+                      <th className="nowrap">Student ID</th>
+                      <th className="nowrap">Adm No.</th>
+                      <th className="nowrap">Class</th>
                       <th>Guardian & Phone</th>
-                      {canSeeFees && <th>Fee Balance</th>}
-                      <th>Status</th>
-                      <th></th>
+                      {canSeeFees && <th className="nowrap">Fee Balance</th>}
+                      <th className="nowrap">Portal Account</th>
+                      <th className="nowrap">Status</th>
+                      <th className="nowrap"></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {visible.map(({ student, className, feeAccount }) => (
+                    {visible.map(({ student, className, feeAccount, accountState }) => (
                       <tr key={student.id}>
                         {can("students.promote") && (
-                          <td>
+                          <td className="nowrap">
                             <input
                               type="checkbox"
                               aria-label={`Select ${student.name}`}
@@ -320,7 +355,7 @@ export function StudentDirectoryPage({ workspace }) {
                             />
                           </td>
                         )}
-                        <td>
+                        <td className="student-cell">
                           <Link
                             to={`/clerk/students/${student.id}`}
                             style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 600 }}
@@ -334,8 +369,11 @@ export function StudentDirectoryPage({ workspace }) {
                             <span>{student.name}</span>
                           </Link>
                         </td>
-                        <td>{student.admission || "—"}</td>
-                        <td>
+                        <td className="nowrap" style={{ fontFamily: "monospace", fontWeight: 600 }}>
+                          {student.studentId || "—"}
+                        </td>
+                        <td className="nowrap">{student.admission || "—"}</td>
+                        <td className="class-cell">
                           {className} (Roll {student.roll || "—"})
                         </td>
                         <td>
@@ -343,17 +381,22 @@ export function StudentDirectoryPage({ workspace }) {
                           <small className="muted">{student.phone || "No phone"}</small>
                         </td>
                         {canSeeFees && (
-                          <td>
+                          <td className="nowrap">
                             <strong>
                               {formatINR(feeAccount?.balancePaise || 0)}
                             </strong>{" "}
                             <StatusBadge status={feeAccount?.accountStatus || "Paid"} />
                           </td>
                         )}
-                        <td>
+                        <td className="nowrap">
+                          <StatusBadge tone={accountState.tone}>
+                            {accountState.status}
+                          </StatusBadge>
+                        </td>
+                        <td className="nowrap">
                           <StatusBadge status={student.status} />
                         </td>
-                        <td>
+                        <td className="nowrap">
                           <div className="actions">
                             <Button onClick={() => navigate(`/clerk/students/${student.id}`)}>
                               Profile
@@ -372,16 +415,16 @@ export function StudentDirectoryPage({ workspace }) {
               </div>
 
               <div className="clerk-mobile-list">
-                {visible.map(({ student, className, feeAccount }) => (
+                {visible.map(({ student, className, feeAccount, accountState }) => (
                   <div key={student.id} className="clerk-mobile-card">
                     <div className="clerk-mobile-card-head">
                       <div>
                         <strong>{student.name}</strong>
                         <div className="muted" style={{ fontSize: 12 }}>
-                          {student.admission} · {className}
+                          {student.studentId || "No ID"} · {student.admission} · {className}
                         </div>
                       </div>
-                      <StatusBadge status={student.status} />
+                      <StatusBadge tone={accountState.tone}>{accountState.status}</StatusBadge>
                     </div>
                     <div style={{ fontSize: 13 }}>
                       Guardian: {student.guardianName || student.fatherName || "—"} ·{" "}
@@ -506,6 +549,10 @@ export function RegisterStudentPage({ workspace }) {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [createdCredentials, setCreatedCredentials] = useState(null);
+  const [idempotencyKey, setIdempotencyKey] = useState(
+    () => `clerk-reg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  );
   const [form, setForm] = useState({
     name: "",
     gender: "Female",
@@ -536,9 +583,18 @@ export function RegisterStudentPage({ workspace }) {
     setBusy(true);
     setError("");
     try {
-      const created = await createStudentViaClerk({ ...form, sessionId });
-      notify(`Registered ${created.name} (${created.admission})`);
-      navigate(`/clerk/students/${created.id}`);
+      const created = await createStudentViaClerk({
+        ...form,
+        sessionId,
+        idempotencyKey,
+        requireMobile: true,
+      });
+      notify(`Registered ${created.name} (${created.studentId || created.admission})`);
+      if (created._credentials) {
+        setCreatedCredentials(created._credentials);
+      } else {
+        navigate(`/clerk/students/${created.id}`);
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -640,9 +696,11 @@ export function RegisterStudentPage({ workspace }) {
                   <option value="Guardian">Guardian</option>
                 </select>
               </Field>
-              <Field label="Guardian Mobile Number">
+              <Field label="Student Mobile Number (Unique Student ID) *">
                 <input
+                  required
                   type="tel"
+                  inputMode="tel"
                   value={form.phone}
                   onChange={(e) => set("phone", e.target.value)}
                   placeholder="10-digit mobile e.g. 9810112233"
@@ -650,7 +708,7 @@ export function RegisterStudentPage({ workspace }) {
               </Field>
               <Field label="Email Address">
                 <input
-                  type="email"
+                  type="email" required
                   value={form.email}
                   onChange={(e) => set("email", e.target.value)}
                 />
@@ -720,7 +778,7 @@ export function RegisterStudentPage({ workspace }) {
               <div><dt>Class & Section</dt><dd>{classLabel(db, form.classId)}</dd></div>
               <div><dt>Admission No</dt><dd>{form.admission || "Auto-generated"}</dd></div>
               <div><dt>Primary Guardian</dt><dd>{form.guardianName || form.fatherName || "—"}</dd></div>
-              <div><dt>Phone</dt><dd>{form.phone || "—"}</dd></div>
+              <div><dt>Student ID (Mobile No.)</dt><dd>{normalizeStudentMobile(form.phone) || form.phone || "—"}</dd></div>
               <div><dt>Fee Structure</dt><dd>{form.assignFeeStructure ? "Auto-assign class plan" : "Manual later"}</dd></div>
             </dl>
           )}
@@ -742,6 +800,12 @@ export function RegisterStudentPage({ workspace }) {
                     setError("Enter the student's full name.");
                     return;
                   }
+                  if (step === 1 && !isValidStudentMobile(form.phone)) {
+                    setError(
+                      "Enter a valid student mobile number (this is used as their unique Student ID).",
+                    );
+                    return;
+                  }
                   setError("");
                   setStep((s) => s + 1);
                 }}
@@ -756,6 +820,46 @@ export function RegisterStudentPage({ workspace }) {
           </div>
         </div>
       </Panel>
+
+      {createdCredentials && (
+        <StudentCredentialsSuccessModal
+          data={createdCredentials}
+          title="Student Registered & Account Created"
+          onClose={() => {
+            const targetId = createdCredentials.profileId;
+            setCreatedCredentials(null);
+            navigate(`/clerk/students/${targetId}`);
+          }}
+          onViewProfile={() => {
+            const targetId = createdCredentials.profileId;
+            setCreatedCredentials(null);
+            navigate(`/clerk/students/${targetId}`);
+          }}
+          onRegisterAnother={() => {
+            setCreatedCredentials(null);
+            setStep(0);
+            setError("");
+            setIdempotencyKey(
+              `clerk-reg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            );
+            setForm((prev) => ({
+              ...prev,
+              name: "",
+              dob: "",
+              bloodGroup: "",
+              admission: "",
+              previousSchool: "",
+              fatherName: "",
+              motherName: "",
+              guardianName: "",
+              phone: "",
+              email: "",
+              address: "",
+              roll: "",
+            }));
+          }}
+        />
+      )}
     </>
   );
 }
@@ -808,6 +912,7 @@ export function StudentProfilePage({ workspace }) {
 
   const tabs = [
     "Overview",
+    "Portal Account",
     "Guardians",
     "Enrolment & Actions",
     ...(can("documents.manage") ? ["Documents"] : []),
@@ -836,8 +941,8 @@ export function StudentProfilePage({ workspace }) {
         ← Back to Student Directory
       </Link>
       <PageHeader
-        title={`${student.name} (${student.admission || "—"})`}
-        subtitle={`${classLabel(db, student.classId)} · Roll ${student.roll || "—"}`}
+        title={`${student.name} (${student.studentId || student.admission || "—"})`}
+        subtitle={`${classLabel(db, student.classId)} · Adm ${student.admission || "—"} · Roll ${student.roll || "—"}`}
         action={
           <div className="actions">
             <StatusBadge status={student.status} />
@@ -878,6 +983,7 @@ export function StudentProfilePage({ workspace }) {
             />
             <dl className="admin-details">
               <div><dt>Full Name</dt><dd>{student.name}</dd></div>
+              <div><dt>Student ID (Mobile No.)</dt><dd style={{ fontFamily: "monospace", fontWeight: 700 }}>{student.studentId || student.phone || "—"}</dd></div>
               <div><dt>Admission No</dt><dd>{student.admission}</dd></div>
               <div><dt>Class & Section</dt><dd>{classLabel(db, student.classId)}</dd></div>
               <div><dt>Roll Number</dt><dd>{student.roll || "—"}</dd></div>
@@ -890,6 +996,17 @@ export function StudentProfilePage({ workspace }) {
             </dl>
           </div>
         </Panel>
+      )}
+
+      {tab === "Portal Account" && (
+        <StudentAccountManagementPanel
+          db={db}
+          student={student}
+          isAdmin={false}
+          canManageAccounts={can("students.manageAccounts") && !isPreview}
+          canResetPassword={can("students.resetPassword") && !isPreview}
+          canCreate={can("students.create") && !isPreview}
+        />
       )}
 
       {tab === "Guardians" && (

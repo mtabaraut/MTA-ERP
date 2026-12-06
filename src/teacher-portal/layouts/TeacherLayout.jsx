@@ -135,7 +135,7 @@ export function Sidebar({ onGo, collapse, toggle, mobile = false }) {
         <div className="session-side">
           <GraduationCap size={19} />
           <span>
-            Academic session<strong>{db.academicSessions[0].name}</strong>
+            Academic session<strong>{db.academicSessions[0]?.name || "Current"}</strong>
           </span>
         </div>
         <button title="Log out" onClick={logout}>
@@ -390,7 +390,7 @@ function Header({ open }) {
         </button>
         <span className="academic">
           <CalendarDays size={15} />
-          {db.academicSessions[0].name}
+          {db.academicSessions[0]?.name || "Current"}
         </span>
         <ThemeToggle />
         <button
@@ -407,7 +407,7 @@ function Header({ open }) {
             aria-expanded={menu}
             onClick={() => setMenu(!menu)}
           >
-            <img src={photo || db.teachers[0].photo} alt="" />
+            <img src={photo || db.teachers[0]?.photo || "/crest.svg"} alt="" />
             <ChevronDown size={14} />
           </button>
           {menu && (
@@ -482,7 +482,7 @@ export function TeacherLayout() {
       </aside>
       <div className="workspace">
         <Header open={open} />
-        {session.actingTeacherId && <section className="acting-banner"><strong>{session.mode} Mode · {db.teachers[0].name} ({db.teachers[0].employeeId})</strong><span>{session.mode==="Preview"?"Read-only access":"Acting as Super Admin"}</span><button className="btn" onClick={leaveView}>Exit portal view</button><button className="text-btn" onClick={()=>{authService.exitContext();window.location.replace("/admin/dashboard");}}>Return to Admin Portal</button></section>}
+        {session.actingTeacherId && <section className="acting-banner"><strong>{session.mode} Mode · {db.teachers[0]?.name || "Teacher"} ({db.teachers[0]?.employeeId || ""})</strong><span>{session.mode==="Preview"?"Read-only access":"Acting as Super Admin"}</span><button className="btn" onClick={leaveView}>Exit portal view</button><button className="text-btn" onClick={()=>{authService.exitContext();window.location.replace("/admin/dashboard");}}>Return to Admin Portal</button></section>}
         <main id="main" tabIndex={-1}>
           <motion.div
             key={loc.pathname}

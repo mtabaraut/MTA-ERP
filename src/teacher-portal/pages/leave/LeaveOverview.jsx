@@ -96,7 +96,7 @@ export default function LeaveOverview() {
         ))}
       </div>
 
-      <Panel title="Leave balances (mock school policy)" icon={CalendarDays}>
+      <Panel title="Leave balances (school policy)" icon={CalendarDays}>
         <div className="leave-balance-grid">
           {balances.map(({ leaveType, allocated, used, pending, available }) => (
             <div className="leave-balance-card" key={leaveType.id}>

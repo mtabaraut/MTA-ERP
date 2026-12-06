@@ -8,6 +8,8 @@ export const CLERK_PERMISSION_GROUPS = Object.freeze([
       { key: "students.transfer", label: "Transfer students between classes/sections" },
       { key: "students.promote", label: "Promote students across sessions" },
       { key: "students.archive", label: "Withdraw or archive students" },
+      { key: "students.manageAccounts", label: "Activate or deactivate student login accounts" },
+      { key: "students.resetPassword", label: "Reset student portal passwords" },
       { key: "guardians.view", label: "View parent & guardian directory" },
       { key: "guardians.edit", label: "Edit parent & guardian contact details" },
       { key: "documents.manage", label: "Manage & verify student documents" },
@@ -23,6 +25,13 @@ export const CLERK_PERMISSION_GROUPS = Object.freeze([
       { key: "fees.receipt.generate", label: "Generate & download fee receipts" },
       { key: "fees.receipt.cancel.request", label: "Request receipt cancellation / correction" },
       { key: "fees.refund.request", label: "Submit fee refund / adjustment requests" },
+    ],
+  },
+  {
+    group: "Classes & Sections",
+    items: [
+      { key: "classes.create", label: "Create classes" },
+      { key: "sections.create", label: "Create sections" },
     ],
   },
   {

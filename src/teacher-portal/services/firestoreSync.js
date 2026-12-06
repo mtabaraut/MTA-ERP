@@ -32,6 +32,7 @@ export const WORKSPACE_COLLECTION_KEYS = Object.freeze([
   "sections",
   "teacherAssignments",
   "students",
+  "studentCounters",
   "studentEnrollments",
   "attendance",
   "attendanceCorrectionRequests",
@@ -232,24 +233,13 @@ export async function syncWorkspaceToFirestore(
 
 export async function loadWorkspaceFromFirestore({
   workspaceId = DEFAULT_WORKSPACE_ID,
-  seedFactory,
 } = {}) {
   const metaDoc = await getDocument(
     FIRESTORE_COLLECTIONS.WORKSPACES,
     workspaceId,
   );
 
-  if (!metaDoc) {
-    if (typeof seedFactory !== "function") {
-      throw new Error("Workspace does not exist in Firestore yet.");
-    }
-    const seeded = seedFactory();
-    await syncWorkspaceToFirestore(null, seeded, {
-      workspaceId,
-      forceAll: true,
-    });
-    return seeded;
-  }
+  if (!metaDoc) throw Error("School workspace has not been provisioned.");
 
   const entries = await Promise.all(
     WORKSPACE_COLLECTION_KEYS.map(async (key) => [

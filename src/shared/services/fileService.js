@@ -1,3 +1,5 @@
+import { isFirebaseConfigured } from "../../config/firebase/index.js";
+import { privateAssetUrl, uploadPrivateAsset } from "./privateAssets.js";
 import {
   isCloudinaryConfigured,
   uploadToCloudinary,
@@ -31,6 +33,8 @@ export function getPreview(fileOrId) {
 
 export async function resolveFilePreviewUrl(fileMeta) {
   if (!fileMeta) return "";
+  const ref = typeof fileMeta==="string" ? fileMeta : fileMeta.url;
+  if (ref?.startsWith("asset://") || (fileMeta.provider==="cloudinary" && !fileMeta.secureUrl && fileMeta.id)) return privateAssetUrl(ref?.slice(8) || fileMeta.id);
   if (typeof fileMeta === "string") {
     if (fileMeta.startsWith("idb://")) {
       return getLocalBlobUrl(fileMeta.slice(6));
@@ -64,7 +68,7 @@ export async function downloadStoredFile(fileMeta) {
     setTimeout(() => URL.revokeObjectURL(url), 1500);
     return;
   }
-  const url = fileMeta.secureUrl || fileMeta.url || previews.get(fileMeta.id);
+  const url = await resolveFilePreviewUrl(fileMeta);
   if (url && typeof document !== "undefined") {
     const link = document.createElement("a");
     link.href = url;
@@ -117,9 +121,10 @@ export function fileMetadata(file, imageOnly = false) {
  */
 export async function uploadFile(
   file,
-  { imageOnly = false, folder, tags, fetchImpl } = {},
+  { imageOnly = false, folder, tags, fetchImpl, kind, recordId } = {},
 ) {
   const meta = fileMetadata(file, imageOnly);
+  if (isFirebaseConfigured()) return uploadPrivateAsset(file,{kind,recordId});
   if (!isCloudinaryConfigured()) {
     const storageKey = `file-${meta.id}`;
     await saveLocalBlob(storageKey, file);

@@ -115,4 +115,7 @@ export const FIRESTORE_COLLECTIONS = Object.freeze({
   RESOURCE_BOOKMARKS: "resourceBookmarks",
   STUDENT_PROFILE_CORRECTION_REQUESTS: "studentProfileCorrectionRequests",
   STUDENT_DOCUMENT_REQUESTS: "studentDocumentRequests",
+  STUDENT_COUNTERS: "studentCounters",
+  IDEMPOTENCY_REQUESTS: "idempotencyRequests",
+  AUTH_RATE_LIMITS: "authRateLimits",
 });

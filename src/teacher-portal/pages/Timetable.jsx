@@ -63,7 +63,7 @@ export default function Timetable() {
         title="My timetable"
         subtitle={
           "Official teaching schedule · Academic session " +
-          db.academicSessions[0].name
+          (db.academicSessions[0]?.name || "")
         }
       >
         <Button icon={Printer} onClick={() => window.print()}>

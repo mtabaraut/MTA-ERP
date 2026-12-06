@@ -315,6 +315,10 @@ export function readStudentWorkspace(selectedSessionId = "") {
   // Strip internal administrative notes before returning to Student Portal
   const student = {
     id: rawStudent.id,
+    studentId: rawStudent.studentId || "",
+    accountStatus: rawStudent.accountStatus || "Active",
+    recoveryEmail: rawStudent.recoveryEmail || "",
+    recoveryEmailVerified: Boolean(rawStudent.recoveryEmailVerified),
     name: rawStudent.name,
     admission: rawStudent.admission,
     admissionDate: rawStudent.admissionDate || "",
@@ -899,6 +903,7 @@ export async function saveStudentAssignmentSubmission(
         name: f.name,
         type: f.type,
         size: f.size,
+        url: f.url?.startsWith("asset://") ? f.url : "",
         storageKey: f.storageKey || "",
         provider: f.provider || "indexeddb",
         secureUrl: f.secureUrl || "",

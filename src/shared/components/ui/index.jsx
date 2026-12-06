@@ -268,7 +268,7 @@ export function ProgressBar({ value, label = "Progress" }) {
 
 export function Avatar({ name = "", index = 0, photo, photoId }) {
   const [resolvedUrl, setResolvedUrl] = useState(() =>
-    photo && !String(photo).startsWith("idb://") ? photo : "",
+    photo && !/^((idb|asset):)/.test(String(photo)) ? photo : "",
   );
 
   useEffect(() => {
@@ -280,7 +280,7 @@ export function Avatar({ name = "", index = 0, photo, photoId }) {
         active = false;
       };
     }
-    if (!String(raw).startsWith("idb://")) {
+    if (!/^((idb|asset):)/.test(String(raw))) {
       setResolvedUrl(raw);
       return () => {
         active = false;
@@ -376,6 +376,10 @@ export function Toast() {
   );
 }
 
+// Shared open-modal counter so nested modals keep the scroll lock active until
+// the last one closes, instead of each modal capturing/restoring body overflow.
+let openModalCount = 0;
+
 export function Modal({ title, children, onClose, variant = "" }) {
   const ref = useRef(null),
     id = useId(),
@@ -385,11 +389,14 @@ export function Modal({ title, children, onClose, variant = "" }) {
     const dialog = ref.current,
       previous = document.activeElement;
     dialog.showModal();
-    const overflow = document.body.style.overflow;
+    openModalCount += 1;
     document.body.style.overflow = "hidden";
     return () => {
       dialog.close();
-      document.body.style.overflow = overflow;
+      openModalCount = Math.max(0, openModalCount - 1);
+      if (openModalCount === 0) {
+        document.body.style.overflow = "";
+      }
       previous?.focus();
     };
   }, []);
@@ -582,7 +589,7 @@ export function FilesList({ files = [], onRemove }) {
             {f.name}{" "}
             <small>({Math.max(1, Math.round(f.size / 1024))} KB)</small>
           </span>
-          {getPreview(f) && (
+          {f.url?.startsWith("asset://") ? <button type="button" onClick={async()=>window.open(await resolveFilePreviewUrl(f),"_blank","noopener")}>Open file</button> : getPreview(f) && (
             <a
               className="text-btn"
               href={getPreview(f)}

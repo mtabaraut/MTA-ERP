@@ -57,6 +57,7 @@ import {
   homeworkStatus,
   visibleNotifications,
 } from "../src/teacher-portal/utils/records.js";
+import { installDemoWorkspace } from "./fixtures/seedDemoWorkspace.js";
 import { today, dayOffset, weekday } from "../src/shared/utils/dates.js";
 
 class Storage {
@@ -78,6 +79,7 @@ beforeEach(async () => {
       value: new Storage(),
       configurable: true,
     });
+  installDemoWorkspace();
   await authService.login("MTA-014","TeacherDemo1",false);
 });
 

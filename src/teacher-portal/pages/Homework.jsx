@@ -195,6 +195,7 @@ export function HomeworkForm() {
       old
         ? { driveLink: "", ...old }
         : {
+            draftId: crypto.randomUUID(),
             title: "",
             classId: db.classes[0]?.id,
             subjectId: classInfo(db, db.classes[0]?.id)?.subject?.id,
@@ -367,7 +368,7 @@ export function HomeworkForm() {
                 setBusy(true);
                 try {
                   const files = await uploadFiles(selected, {
-                    folder: "mta-erp/homework",
+                    folder: "mta-erp/homework",kind:"homework",recordId:form.id || form.draftId,
                   });
                   field("attachments", [...form.attachments, ...files]);
                   setError("");

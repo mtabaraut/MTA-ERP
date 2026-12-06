@@ -96,7 +96,6 @@ export const staffAttendanceService = {
         isLate,
         isEarlyDeparture: false,
         remarks: remarks.trim(),
-        isDemo: true,
         submitted: false,
       };
 
@@ -104,7 +103,7 @@ export const staffAttendanceService = {
         record,
         ...(db.staffAttendance || []).filter((r) => r.date !== date),
       ];
-      logActivity(db, `Demo staff check-in recorded at ${nowTime}`);
+      logActivity(db, `Staff check-in recorded at ${nowTime}`);
     });
   },
 
@@ -146,7 +145,7 @@ export const staffAttendanceService = {
           : remarks.trim();
       }
       record.submitted = true;
-      logActivity(db, `Demo staff check-out recorded at ${nowTime}`);
+      logActivity(db, `Staff check-out recorded at ${nowTime}`);
     });
   },
 

@@ -1,4 +1,4 @@
-import { ROLES } from "./roles.js";
+import { ROLES } from "../../../src/shared/constants/roles.js";
 
 export const DEMO_TEACHER_ID = "teacher-meera";
 

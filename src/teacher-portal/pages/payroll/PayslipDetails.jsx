@@ -72,7 +72,7 @@ export default function PayslipDetails() {
           icon={Download}
           onClick={() => {
             downloadSamplePayslipPdf(payslip);
-            notify("Sample PDF payslip downloaded");
+            notify("PDF payslip downloaded");
           }}
         >
           Download PDF
@@ -81,12 +81,12 @@ export default function PayslipDetails() {
 
       <Panel className="payslip-sheet">
         <div className="payslip-watermark" aria-hidden="true">
-          SAMPLE DEMONSTRATION PAYSLIP
+          READ-ONLY SALARY STATEMENT
         </div>
         <div className="padded payslip-header">
           <Brand />
           <div className="payslip-meta-right">
-            <StatusBadge tone="amber">Sample Document</StatusBadge>
+            <StatusBadge tone="blue">Published Statement</StatusBadge>
             <strong>{formatMonthYear(payslip.monthKey)}</strong>
             <small>{payslip.referenceNo}</small>
           </div>
