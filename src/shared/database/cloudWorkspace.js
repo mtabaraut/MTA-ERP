@@ -458,6 +458,67 @@ async function open(uid, version) {
           () => { data[key] = []; },
         );
       }
+      // Subscribe to student homework submissions for assignments owned by this teacher
+      const hwSubStops = new Map();
+      const hwSubGroups = {
+        assignmentSubmissions: new Map(),
+        assignmentSubmissionVersions: new Map(),
+        submissionAttachments: new Map(),
+        homeworkSubmissions: new Map(),
+      };
+      const syncHomeworkSubmissions = (hwDocs) => {
+        const hwIds = [...new Set(hwDocs.map((h) => h.id).filter(Boolean))];
+        const keySig = hwIds.slice().sort().join(",");
+        if (hwSubStops.get("__sig") === keySig) return;
+        for (const [k, stop] of hwSubStops.entries()) {
+          if (k !== "__sig" && typeof stop === "function") stop();
+        }
+        hwSubStops.clear();
+        hwSubStops.set("__sig", keySig);
+        for (const col of Object.keys(hwSubGroups)) {
+          hwSubGroups[col].clear();
+          data[col] = [];
+        }
+        if (!hwIds.length) return;
+        for (let n = 0; n < hwIds.length; n += 30) {
+          const chunk = hwIds.slice(n, n + 30);
+          for (const [col, field] of [
+            ["assignmentSubmissions", "assignmentId"],
+            ["assignmentSubmissionVersions", "assignmentId"],
+            ["submissionAttachments", "assignmentId"],
+            ["homeworkSubmissions", "homeworkId"],
+          ]) {
+            const stop = onSnapshot(
+              query(collection(db, col), where(field, "in", chunk)),
+              (snap) => {
+                if (version !== generation) return;
+                hwSubGroups[col].set(
+                  n,
+                  snap.docs.map((d) => ({ ...d.data(), id: d.id })),
+                );
+                data[col] = [...hwSubGroups[col].values()].flat();
+                if (active === data) changed();
+              },
+              () => {
+                hwSubGroups[col].set(n, []);
+                data[col] = [...hwSubGroups[col].values()].flat();
+                if (active === data) changed();
+              },
+            );
+            hwSubStops.set(`${col}:${n}`, stop);
+            stops.push(stop);
+          }
+        }
+      };
+      watch(
+        query(collection(db, "homework"), where("teacherId", "==", id)),
+        (snap) => {
+          const hwDocs = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          data.homework = hwDocs;
+          syncHomeworkSubmissions(hwDocs);
+        },
+        () => { data.homework = []; },
+      );
       rows(
         "examinationResponsibilities",
         where("responsibleTeacherId", "==", id),

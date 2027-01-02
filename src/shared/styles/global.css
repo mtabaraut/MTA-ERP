@@ -1066,8 +1066,14 @@ input[type="date"]::-webkit-date-and-time-value {
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  align-self: flex-end;
   position: relative;
+}
+.field > .select-wrap {
+  width: 100%;
+  display: flex;
+}
+.filters > .select-wrap {
+  align-self: flex-end;
 }
 .select-wrap > svg {
   pointer-events: none;

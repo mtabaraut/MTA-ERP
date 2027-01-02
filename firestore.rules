@@ -220,6 +220,8 @@ service cloud.firestore {
       allow create, update : if key in ['notices', 'academicEvents', 'notifications'] && (active() && user().role == 'clerk');
       allow update : if key in ['leaveApplications'] && (active() && user().role == 'clerk');
       allow read : if key in ['studentEnrollments', 'guardianRelationships', 'studentFeeAssessments', 'feeInstalments', 'feePayments', 'feeReceipts', 'paymentAllocations', 'assignmentEvaluations', 'resourceBookmarks', 'certificateRecords', 'studentDocumentRequests', 'studentProfileCorrectionRequests', 'assignmentSubmissionVersions', 'submissionAttachments', 'homeworkSubmissions', 'notifications'] && (own(resource.data));
+      allow read : if key in ['assignmentSubmissionVersions', 'submissionAttachments'] && (ownsHomework(resource.data.assignmentId));
+      allow read : if key in ['homeworkSubmissions'] && (ownsHomework(resource.data.homeworkId));
       allow create : if key in ['assignmentSubmissionVersions', 'submissionAttachments', 'homeworkSubmissions'] && (own(request.resource.data));
       allow update : if key in ['assignmentSubmissionVersions', 'submissionAttachments', 'homeworkSubmissions'] && (own(resource.data) && own(request.resource.data));
       allow create : if key in ['notifications'] && (own(request.resource.data) || (student() && request.resource.data.type == 'Assignment Submission'));
