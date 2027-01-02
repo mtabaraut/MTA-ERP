@@ -1081,9 +1081,16 @@ select {
   -webkit-appearance: none;
   -moz-appearance: none;
   appearance: none;
+  background-image: none;
   width: 100%;
   padding-right: 34px;
   font-size: 0.875rem;
+}
+.select-wrap > select {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-image: none !important;
 }
 select::-ms-expand {
   display: none;

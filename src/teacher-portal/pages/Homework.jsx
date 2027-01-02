@@ -120,7 +120,9 @@ export default function Homework() {
       (!status ||
         (status === "pending"
           ? hasPendingSubmissions(db, h)
-          : homeworkStatus(db, h) === status)) &&
+          : status === "Published"
+            ? h.state === "Published"
+            : homeworkStatus(db, h) === status)) &&
       (!deadline || h.due === deadline),
   );
   return (
